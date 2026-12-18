@@ -365,9 +365,12 @@ public class Main extends Activity {
   FrameLayout surface=new FrameLayout(this);surface.addView(reader,-1,-1);
   marks=new Bookmarks(this);
   LinearLayout bookmarkBar=box(true);bookmarkBar.setPadding(dp(margin),0,dp(8),0);
-  marks.control=action("",marks::toggle);marks.control.setGravity(Gravity.LEFT|Gravity.CENTER_VERTICAL);marks.control.setPadding(dp(8),0,dp(12),0);marks.control.setMinHeight(dp(40));marks.refresh(target);round(marks.control,card,12);
-  bookmarkBar.addView(marks.control,-2,-1);bookmarkBar.addView(label("记住当前这一屏",12,muted));
-  page.addView(bookmarkBar,-1,dp(42));
+  TextView caption=label("书签",12,muted);
+  caption.setOnClickListener(v->marks.toggle());
+  marks.noticeHost=surface;
+  bookmarkBar.addView(marks.ribbon,new LinearLayout.LayoutParams(dp(44),-1));
+  bookmarkBar.addView(caption,new LinearLayout.LayoutParams(dp(46),-1));
+  page.addView(bookmarkBar,-1,dp(38));
   page.addView(surface,new LinearLayout.LayoutParams(-1,0,1));
   LinearLayout bar=box(true);bar.setPadding(dp(margin),0,dp(6),0);
   chapterLabel=label("",12,muted);chapterLabel.setSingleLine();chapterLabel.setEllipsize(TextUtils.TruncateAt.END);

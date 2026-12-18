@@ -4,16 +4,18 @@
 
 | 版本 | 下载 | 网络与安装 |
 | --- | --- | --- |
-| Lite 0.3.1 · 离线版 | [APK · 57 KB](https://github.com/George01230123/QiduReader-Android/releases/download/v0.3.1/QiduReader-Lite-0.3.1.apk) · [SHA-256](https://github.com/George01230123/QiduReader-Android/releases/download/v0.3.1/QiduReader-Lite-0.3.1.apk.sha256) | 无联网权限，设置页提供手动检查入口 |
-| Full 0.4.0-preview04 · 书源预览版 | [APK · 1.22 MiB](https://github.com/George01230123/QiduReader-Android/releases/download/v0.4.0-preview04/QiduReader-Full-0.4.0-preview04.apk) · [SHA-256](https://github.com/George01230123/QiduReader-Android/releases/download/v0.4.0-preview04/QiduReader-Full-0.4.0-preview04.apk.sha256) | 联网权限，书架右下角「设置」管理书源、方向与更新，可与 Lite 并存 |
+| Lite 0.3.2 · 离线版 | [APK · 57 KB](https://github.com/George01230123/QiduReader-Android/releases/download/v0.3.2/QiduReader-Lite-0.3.2.apk) · [SHA-256](https://github.com/George01230123/QiduReader-Android/releases/download/v0.3.2/QiduReader-Lite-0.3.2.apk.sha256) | 无联网权限，设置页提供手动检查入口 |
+| Full 0.4.0-preview05 · 书源预览版 | [APK · 1.22 MiB](https://github.com/George01230123/QiduReader-Android/releases/download/v0.4.0-preview05/QiduReader-Full-0.4.0-preview05.apk) · [SHA-256](https://github.com/George01230123/QiduReader-Android/releases/download/v0.4.0-preview05/QiduReader-Full-0.4.0-preview05.apk.sha256) | 联网权限，书架右下角「设置」管理书源、方向与更新，可与 Lite 并存 |
 
-书签按钮位于阅读页面顶部。方向和更新选项位于主页面右下角设置。Full 自动更新默认关闭。用户开启后，仅在书架显示且满 24 小时检查一次，不在后台定时运行；只显示下载页，由用户决定是否安装。Lite 始终离线。
+阅读页顶部有小书签标签，点击后会显示较大的成功提示。方向和更新选项位于主页面右下角设置。Full 自动更新默认关闭。用户开启后，仅在书架显示且满 24 小时检查一次，不在后台定时运行；只显示下载页，由用户决定是否安装。Lite 始终离线。
 
 ![书架右下角的设置入口](docs/home-settings.png)
 
 ![方向与自动更新选项，自动检查默认关闭](docs/settings.png)
 
-![阅读页顶部的添加书签按钮](docs/bookmark-control.png)
+![阅读页顶部的小书签标签](docs/bookmark-control.png)
+
+![点击后显示的成功提示](docs/bookmark-confirmation.png)
 
 
 

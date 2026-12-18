@@ -13,7 +13,7 @@ final class Bookmarks {
     final String key;
     final ArrayList<JSONObject> items=new ArrayList<>();
     final Ribbon ribbon;
-    TextView control;
+    FrameLayout noticeHost;
     Bookmarks(Main main){
         m=main;
         key=m.bookmarkGroup()+"bookmarks";
@@ -51,7 +51,6 @@ final class Bookmarks {
     }
     void refresh(int position){
         boolean active=find(position)!=null;
-        if(control!=null){control.setText(active?"✓ 本页已加书签":"▮ 添加本页书签");control.setContentDescription(active?"已为本页添加书签，点按查看":"添加当前页书签");}
         if(active!=ribbon.marked){
             ribbon.marked=active;ribbon.setContentDescription(active?"已加书签，点按管理":"添加书签");ribbon.invalidate();
         }
@@ -80,8 +79,21 @@ final class Bookmarks {
                 .put("first",m.book.rows.get(first).start).put("top",m.list.getChildAt(0).getTop())
                 .put("geometry",geometry(m.list)).put("heading",heading).put("quote",quote)
                 .put("percent",100L*position/m.book.length);
-            items.add(0,mark);persist();m.toast("已添加书签 · "+heading);
+            items.add(0,mark);persist();notice("已添加本页书签 · "+heading);
         }catch(Exception e){m.toast("未能添加书签");}
+    }
+    void notice(String text){
+        if(noticeHost==null){m.toast(text);return;}
+        FrameLayout host=noticeHost;
+        TextView bubble=m.label(text,20,Color.WHITE);
+        bubble.setTypeface(android.graphics.Typeface.DEFAULT,android.graphics.Typeface.BOLD);
+        bubble.setGravity(Gravity.CENTER);
+        bubble.setPadding(m.dp(20),m.dp(12),m.dp(20),m.dp(12));
+        m.round(bubble,m.accent,18);bubble.setElevation(m.dp(6));
+        FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-1,-2,Gravity.CENTER);
+        lp.setMargins(m.dp(24),0,m.dp(24),0);
+        host.addView(bubble,lp);bubble.announceForAccessibility(text);
+        bubble.postDelayed(()->{if(bubble.getParent()==host)host.removeView(bubble);},2800);
     }
     void show(){
         m.closePanel();
