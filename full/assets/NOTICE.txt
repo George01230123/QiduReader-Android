@@ -1,0 +1,3 @@
+Qidu Reader for Android · GPL-3.0-only
+OkHttp, Okio (Square), Kotlin standard library (JetBrains) and JetBrains annotations · Apache License 2.0
+jsoup · MIT License (see META-INF/jsoup/LICENSE)

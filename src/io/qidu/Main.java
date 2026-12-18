@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package io.qidu;
 import android.app.*;
+import android.content.pm.ActivityInfo;
 import android.os.*;
 import android.content.*;
 import android.content.res.Configuration;
@@ -78,6 +79,7 @@ public class Main extends Activity {
  void remove(File dir){File[] files=dir.listFiles();if(files!=null)for(File f:files)f.delete();dir.delete();}
  void shelf(){
   save();epoch++;if(book!=null)book.close();book=null;marks=null;pendingBookmark=null;chapterLabel=percentLabel=null;taps=null;list=null;id=null;back=-1;footnote=false;locked=false;busy=false;
+  setReaderOrientation(0);
   prefs.edit().remove("active").commit();screen();
   LinearLayout body=box(false);body.setPadding(dp(22),dp(24),dp(22),dp(20));
   File[] fs=root.listFiles(f->f.getName().length()==64&&new File(f,"index").exists());
@@ -174,7 +176,7 @@ public class Main extends Activity {
      if(pendingBookmark!=null&&k.equals(pendingBookmark.optString("id")))offset=pendingBookmark.optInt("pos",offset);
      if(b.find(offset)<0){book.close();book=null;shelf();toast("位置无效，已保留原记录");return;}
      prefs.edit().putString("active",k).putLong(k+"time",System.currentTimeMillis()).commit();
-     render(offset);
+     render(offset);setReaderOrientation(mode());
     });
    }catch(Exception e){runOnUiThread(()->{if(!isDestroyed()){shelf();toast(error(e));}});}
   });
@@ -264,7 +266,9 @@ public class Main extends Activity {
   if(selected<0){toast("位置无效");return;}
   final int token=++epoch;locked=true;anchored=false;moving=false;
   screen();
-  list=new ListView(this){public boolean dispatchTouchEvent(MotionEvent event){if(epoch==token&&taps!=null)taps.onTouchEvent(event);return locked||super.dispatchTouchEvent(event);}};list.setDivider(null);list.setVerticalScrollBarEnabled(false);list.setBackgroundColor(paper);list.setPadding(dp(margin),0,dp(margin),0);list.setOnScrollListener(new AbsListView.OnScrollListener(){public void onScrollStateChanged(AbsListView v,int state){if(v!=list||locked)return;moving=state!=SCROLL_STATE_IDLE;if(!moving)save();}public void onScroll(AbsListView v,int a,int b,int c){if(v==list&&moving&&!locked&&SystemClock.uptimeMillis()-last>2500)save();}});
+  final boolean paging=mode()==2;
+  final Pages pages=new Pages(this,token,paging);
+  list=pages;list.setDivider(null);list.setVerticalScrollBarEnabled(false);list.setBackgroundColor(paper);list.setPadding(dp(margin),0,dp(margin),0);list.setOnScrollListener(new AbsListView.OnScrollListener(){public void onScrollStateChanged(AbsListView v,int state){if(v!=list||locked)return;moving=state!=SCROLL_STATE_IDLE;if(!moving)save();}public void onScroll(AbsListView v,int a,int b,int c){if(v==list&&moving&&!locked&&SystemClock.uptimeMillis()-last>2500)save();}});
   list.setSelector(new ColorDrawable(Color.TRANSPARENT));
   taps=new GestureDetector(this,new GestureDetector.SimpleOnGestureListener(){
    boolean stop;
@@ -277,10 +281,21 @@ public class Main extends Activity {
      if(child instanceof TextView){
       TextView tv=(TextView)child;
       int at=tv.getOffsetForPosition(e.getX()-child.getLeft(),e.getY()-child.getTop());
-      if(at>=0&&tv.getText() instanceof Spanned&&((Spanned)tv.getText()).getSpans(at,at,ClickableSpan.class).length>0)return false;
+      if(at>=0&&tv.getText() instanceof Spanned){
+       ClickableSpan[] links=((Spanned)tv.getText()).getSpans(at,at,ClickableSpan.class);
+       if(links.length>0){
+        if(paging)links[0].onClick(tv);
+        return false;
+       }
+      }
      }
     }
     if(e.getX()<dp(40)&&e.getY()<dp(46)){marks.toggle();return false;}
+    if(paging){
+     float side=e.getX()/pages.getWidth();
+     if(side<.32f)pages.turn(-1);else if(side>.68f)pages.turn(1);else menu();
+     return true;
+    }
     float part=e.getY()/list.getHeight();
     if(part>.30f&&part<.70f)menu();
     else {
@@ -292,6 +307,8 @@ public class Main extends Activity {
    }
   });
 
+  // Every tap turns one page, even when two taps occur within the double-tap timeout.
+  taps.setOnDoubleTapListener(null);
   list.setAdapter(new BaseAdapter(){
    public int getCount(){return book.rows.size();}
    public Object getItem(int p){return book.rows.get(p);}
@@ -333,7 +350,7 @@ public class Main extends Activity {
   bar.addView(chapterLabel,new LinearLayout.LayoutParams(0,-1,1));
   percentLabel=label("",12,muted);bar.addView(percentLabel);
   TextView settings=action("菜单",this::menu);settings.setTextSize(14);bar.addView(settings,-2,-1);
-  page.addView(bar,-1,dp(42));
+  page.addView(bar,-1,dp(paging?34:42));
   // Wait for real dimensions, including the resize when the keyboard closes.
   reader.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener(){
    int attempts,previousWidth=-1;
@@ -371,6 +388,31 @@ public class Main extends Activity {
    }
   });
  }
+ int mode(){return prefs.getInt("readingMode",0);}
+ void setReaderOrientation(int which){
+  int requested=which==2?ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE:
+      which==1?ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT:ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
+  if(getRequestedOrientation()!=requested)setRequestedOrientation(requested);
+ }
+ void pageEdge(int direction){toast(direction>0?"已到书末":"已到开头");}
+ void chooseMode(){
+  closePanel();
+  LinearLayout l=box(false);l.setPadding(dp(18),dp(10),dp(18),dp(14));
+  LinearLayout top=box(true);weight(top,label("阅读方式",18,ink));top.addView(action("关闭",this::closePanel));l.addView(top);
+  String[] modes={"跟随系统","竖屏滚动","横屏翻页"};
+  for(int i=0;i<modes.length;i++){
+   int chosen=i;
+   TextView option=action(modes[i]+(mode()==i?"  ✓":""),()->{
+    closePanel();if(chosen==mode())return;
+    prefs.edit().putInt("readingMode",chosen).apply();
+    render(offset);setReaderOrientation(chosen);
+   });
+   if(i==mode())round(option,card,14);
+   l.addView(option,-1,-2);
+  }
+  l.addView(label("横屏时左右滑动或轻点两侧翻页，轻点中间打开菜单。",13,muted));
+  ScrollView wrap=new ScrollView(this);wrap.addView(l);showSheet(wrap,-2);
+ }
  boolean onlineNav(LinearLayout l){return false;}
  void menu(){
   if(locked||panel!=null&&panel.isShowing())return;save();
@@ -395,6 +437,7 @@ public class Main extends Activity {
   LinearLayout options=box(true);l.addView(options);
   weight(options,action("书签",marks::show));
   weight(options,action("排版",this::typography));
+  weight(options,action("方向",this::chooseMode));
   weight(options,action(night?"日间":"夜间",()->{
    prefs.edit().putBoolean("night",!night).apply();closePanel();render(offset);
   }));

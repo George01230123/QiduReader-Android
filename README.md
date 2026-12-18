@@ -1,29 +1,19 @@
 # 栖读 · Qidu Reader for Android
 
-一款在 Android 8.0 及以上设备上离线阅读 TXT 和 EPUB 的轻量阅读器。无需账号，不申请联网或全盘存储权限。导入后会在应用内保存副本，请自行保留原书。
+轻量的 TXT 和 EPUB 阅读器。Android 8.0 及以上，无广告，无需账号。导入时会保存本地副本，请保留原书。
 
-An offline TXT and EPUB reader for Android 8.0+. No accounts, ads or internet permission. Books and reading progress stay on your device. Keep the original files before uninstalling.
+| 选择版本 | 下载 | 权限与升级 |
+| --- | --- | --- |
+| Lite 0.3.0 · 离线正式版 | [下载 APK · 53 KB](https://github.com/George01230123/QiduReader-Android/releases/download/v0.3.0/QiduReader-Lite-0.3.0.apk) · [校验值](https://github.com/George01230123/QiduReader-Android/releases/download/v0.3.0/QiduReader-Lite-0.3.0.apk.sha256) | 无联网权限，可覆盖 GitHub v0.2.2 |
+| Full 0.4.0-preview02 · 书源预览版 | [下载 APK · 1.21 MiB](https://github.com/George01230123/QiduReader-Android/releases/download/v0.4.0-preview02/QiduReader-Full-0.4.0-preview02.apk) · [校验值](https://github.com/George01230123/QiduReader-Android/releases/download/v0.4.0-preview02/QiduReader-Full-0.4.0-preview02.apk.sha256) | 增加联网权限，与 Lite 独立安装，书架不互通 |
 
-**[下载栖读 Android v0.2.2 · Download APK](https://github.com/George01230123/QiduReader-Android/releases/download/v0.2.2/QiduReader-0.2.2-release.apk)** · [SHA-256 校验文件](https://github.com/George01230123/QiduReader-Android/releases/download/v0.2.2/QiduReader-0.2.2-release.apk.sha256)
+Lite reads local books without internet permission. Full is a separate preview with optional HTTPS sources. Both offer bookmarks and landscape page turns. Keep original files before uninstalling.
 
-Android 8.0+ · 49,791 字节 · 由项目签名发布。请下载扩展名为 .apk 的文件。此版本尚未在 F-Droid 上架。
+**新功能**  轻点阅读页左上角保存书签，点「菜单 → 书签」按摘录跳转。点「菜单 → 方向」选竖屏滚动、横屏翻页或跟随系统。横屏轻点两侧或左右滑动翻页。
 
-**旧测试版用户请注意**  此次首次使用正式签名，无法覆盖安装旧测试版。请先保留原书并记下阅读进度。卸载会删除应用内副本和进度，原书文件不会被删除。
+Full 可在「书源」试读离线示例《雨停以后》。只导入可信且有权使用的来源。仅支持部分简单 CSS 规则，真实网站兼容性有待验证。详见[使用说明及限制](docs/preview.md)和[示例 JSON](docs/sample-source.json)。
 
-Earlier test builds used a different signing key. Keep your original books and record your reading position before uninstalling a test build. Uninstalling removes app data.
-
-APK SHA-256
-
-~~~text
-7601f1127b928f9f811cb7acfe0464ccee2ef59703cb7797c6058891c0c6e9e6
-~~~
-
-[Windows 版](https://github.com/George01230123/QiduReader) 独立维护。
-
-## 本地开发分支
-
-本分支包含书签预览和可选的在线书源版本。上方链接指向已发布的离线版。详见[两版构建、试读和隐私说明](docs/preview.md)及[示例书源](docs/sample-source.json)。默认构建保持离线，另加 -Pfull 构建独立包名的联网版本。
-
+[Windows 版](https://github.com/George01230123/QiduReader) 独立维护。旧调试签名包无法直接覆盖安装，请先保留原书和进度。尚未在 F-Droid 上架。
 ## 当前功能
 
 - 系统文件选择器导入 TXT / EPUB。应用复制一份到私有目录，仅访问所选文件，不扫描全盘。
@@ -35,7 +25,7 @@ APK SHA-256
 
 ## 阅读操作
 
-轻点正文上方或下方翻动，轻点中间或底部「菜单」打开控制面板。底部章节名可直接进入目录。进度按屏幕顶部文字在全书中的位置计算，因此到最后一屏时可能小于 100%。跳章后可在菜单点「回到原处」。调整字号、行距和边距时可连续点按，点面板外收起。阅读 EPUB 时点脚注后可用系统返回键回到引用处。
+滚动模式轻点正文上方或下方翻动，轻点中间或底部「菜单」打开控制面板。底部章节名可直接进入目录。进度按屏幕顶部文字在全书中的位置计算，因此到最后一屏时可能小于 100%。跳章后可在菜单点「回到原处」。调整字号、行距和边距时可连续点按，点面板外收起。阅读 EPUB 时点脚注后可用系统返回键回到引用处。
 
 ## 构建
 
@@ -67,4 +57,4 @@ Linux 和 macOS 可运行以下命令生成未签名的 release 包。
 
 ## 验证与限制
 
-详见测试报告.md。应用安装后离线运行。构建使用 JDK 21、SDK 35。执行 .\gradlew.bat assembleRelease 可构建未签名版本，需另行签名。GitHub 发布的 APK 使用项目专用签名，私钥不包含在仓库中。EPUB 限常见可重排、无 DRM 的书籍，不支持完整 CSS 或手动编码切换。
+新版验证详见 [测试记录](docs/preview.md)。Lite 离线运行，Full 构建命令增加 -Pfull。构建使用 JDK 21、SDK 35。执行 .\gradlew.bat assembleRelease 可构建未签名版本，需另行签名。GitHub 发布的 APK 使用项目专用签名，私钥不包含在仓库中。EPUB 限常见可重排、无 DRM 的书籍，不支持完整 CSS 或手动编码切换。

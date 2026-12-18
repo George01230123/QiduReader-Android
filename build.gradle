@@ -13,8 +13,8 @@ android {
         manifestPlaceholders = [entry: online ? 'io.qidu.FullMain' : 'io.qidu.Main', title: online ? '栖读 · 书源' : '栖读']
         minSdk 26
         targetSdk 35
-        versionCode 5
-        versionName online ? '0.4.0-preview01' : '0.3.0-preview01'
+        versionCode 6
+        versionName online ? '0.4.0-preview02' : '0.3.0'
 
     }
 
@@ -25,7 +25,10 @@ android {
         main {
             manifest.srcFile 'AndroidManifest.xml'
             java.srcDirs = online ? ['src','full/java'] : ['src']
-            if (online) manifest.srcFile 'full/AndroidManifest.xml'
+            if (online) {
+                manifest.srcFile 'full/AndroidManifest.xml'
+                assets.srcDirs = ['full/assets']
+            }
             res.srcDirs = ['res']
         }
         test {

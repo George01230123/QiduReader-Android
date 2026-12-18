@@ -18,8 +18,9 @@ final class Source {
     final Rule results,title,author,detail,contents,chapters,chapter,link,body;
     static class Invalid extends IOException { Invalid(String message){super(message);} }
     static HttpUrl url(String value,String expected) throws Invalid {
+        if(value.length()>4096)throw new Invalid("链接过长");
         HttpUrl u=HttpUrl.parse(value);
-        if(value.length()>4096 || value.contains("\\") || u==null || !u.isHttps() || u.port()!=443
+        if(value.contains("\\") || u==null || !u.isHttps() || u.port()!=443
             || !u.username().isEmpty() || !u.password().isEmpty()
             || !u.host().matches("[a-z0-9.-]+\\.[a-z]{2,63}") || u.host().endsWith(".local")
             || u.host().endsWith(".localhost") || (expected!=null&&!expected.equals(u.host())))
@@ -30,9 +31,12 @@ final class Source {
         if(a.isAnyLocalAddress()||a.isLoopbackAddress()||a.isSiteLocalAddress()
             ||a.isLinkLocalAddress()||a.isMulticastAddress())return false;
         byte[] b=a.getAddress();int x=b[0]&255,y=b[1]&255;
-        if(b.length==16)return (x&224)==32 && !(x==32&&(y==2||y==1));
+        if(b.length==16){
+            int prefix=((b[2]&255)<<8)|(b[3]&255);
+            return (x&224)==32 && !(x==32&&(y==2||y==1&&(prefix<512||prefix==0xdb8)));
+        }
         return x!=0&&x<224&&!(x==100&&y>=64&&y<128)&&!(x==198&&(y==18||y==19))
-            &&!(x==192&&(y==0||y==88))&&!(x==198&&y==51)&&!(x==203&&y==0);
+            &&!(x==192&&(y==0||y==88&&(b[2]&255)==99))&&!(x==198&&y==51&&(b[2]&255)==100)&&!(x==203&&y==0&&(b[2]&255)==113);
     }
     static final OkHttpClient client=new OkHttpClient.Builder()
         .proxy(Proxy.NO_PROXY).dns(host->{
@@ -74,7 +78,7 @@ final class Source {
             else if(s.startsWith("tag."))s=s.substring(4);
             if(!suffix.isEmpty()&&s.endsWith("@"+suffix))s=s.substring(0,s.length()-suffix.length()-1);
             if(s.equals(suffix)&&!suffix.isEmpty())s="";
-            if(s.matches(".*\\.\\d+(@.*)?$")||s.length()>120||!s.matches("[a-zA-Z0-9_#. >-]*")||s.split(" +").length>6)
+            if(s.length()>120||s.matches(".*\\.\\d+(@.*)?$")||!s.matches("[a-zA-Z0-9_#. >-]*")||s.split(" +").length>6)
                 throw new Invalid("暂不支持此规则，支持简单 CSS、@text 和 @href");
             css=s;
             try{if(!css.isEmpty())Jsoup.parse("").select(css);}
@@ -124,7 +128,9 @@ final class Source {
     }
     Document page(String address)throws Exception{
         HttpUrl u=url(address,host);
-        Document doc=Jsoup.parse(fetch(u,1024*1024),u.toString());
+        String html=fetch(u,1024*1024);
+        if(html.chars().filter(c->c=='<').limit(50001).count()>50000)throw new Invalid("页面过于复杂");
+        Document doc=Jsoup.parse(html,u.toString());
         doc.select("script,style,iframe,form,nav,aside,advertisement,noscript,base").remove();
         return doc;
     }

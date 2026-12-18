@@ -365,6 +365,12 @@ public final class FullMain extends Main {
         pendingBookmark=mark;startChapter(currentBook,i,k);
     }
     @Override void toc(){if(currentBook==null)super.toc();else catalog(currentBook);}
+    @Override void pageEdge(int direction){
+        if(currentBook==null){super.pageEdge(direction);return;}
+        int to=selected+direction;
+        if(to<0||to>=currentBook.ids.size()){super.pageEdge(direction);return;}
+        read(currentBook,to);
+    }
     @Override boolean onlineNav(LinearLayout l){
         Catalog c=currentBook;if(c==null)return false;
         LinearLayout row=box(true);round(row,card,14);l.addView(row);
