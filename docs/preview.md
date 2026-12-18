@@ -42,6 +42,6 @@ Lite 不申请联网权限，因此只提供「在浏览器中检查新版」入
 
 使用 JDK 21、Android SDK 35。Windows 下 Lite 运行 .\gradlew.bat clean test assembleRelease，Full 增加 -Pfull。两个配置共用 build 目录，应分别保存产物。默认生成未签名包。Full 引用 jsoup、OkHttp、Okio 和 Kotlin 标准库。测试用 MockWebServer 及测试证书不会进入应用。
 
-- Lite 13 项、Full 18 项 JVM 用例，Debug 和 Release 均通过。两版 release 构建均通过 Lint Vital 和签名检查。
+- Lite 13 项、Full 20 项 JVM 用例，Debug 和 Release 均通过。两版 release 构建均通过 Lint Vital 和签名检查。
 - Android 9 和 15 模拟器验证 Lite 覆盖安装、EPUB 与 TXT 书签跳转、Full 独立安装。在开发构建的 Android 15 测试里，段落中部加入书签，跳章重启再返回，去除系统栏后的截图哈希相同。字号 19 改为 21 后书签定位仍为偏移 99。
 - Full 验证了自制样书的 JSON 文件导入、搜索、重启、跨章书签、停用源后的已缓存与未缓存行为。用本机测试服务器检查 HTTPS、重定向拒绝和超限响应。模拟器验证了双源确认和无结果提示。未验证真实第三方书源、聚合成功去重、真机性能及长时间耗电。 保留第 28 章中段起点，横屏连续前后各翻 12 页，排除系统栏后的起止截图哈希一致。
