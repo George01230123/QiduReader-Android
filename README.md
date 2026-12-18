@@ -4,7 +4,21 @@
 
 An offline TXT and EPUB reader for Android 8.0+. No accounts, ads or internet permission. Books and reading progress stay on your device. Keep the original files before uninstalling.
 
-**v0.2.2 仅发布源码**，未提供官方 APK，尚未在 F-Droid 上架。[Windows 版](https://github.com/George01230123/QiduReader) 独立维护。
+**[下载栖读 Android v0.2.2 · Download APK](https://github.com/George01230123/QiduReader-Android/releases/download/v0.2.2/QiduReader-0.2.2-release.apk)** · [SHA-256 校验文件](https://github.com/George01230123/QiduReader-Android/releases/download/v0.2.2/QiduReader-0.2.2-release.apk.sha256)
+
+Android 8.0+ · 49,791 字节 · 由项目签名发布。请下载扩展名为 .apk 的文件。此版本尚未在 F-Droid 上架。
+
+**旧测试版用户请注意**  此次首次使用正式签名，无法覆盖安装旧测试版。请先保留原书并记下阅读进度。卸载会删除应用内副本和进度，原书文件不会被删除。
+
+Earlier test builds used a different signing key. Keep your original books and record your reading position before uninstalling a test build. Uninstalling removes app data.
+
+APK SHA-256
+
+~~~text
+7601f1127b928f9f811cb7acfe0464ccee2ef59703cb7797c6058891c0c6e9e6
+~~~
+
+[Windows 版](https://github.com/George01230123/QiduReader) 独立维护。
 
 ## 当前功能
 
@@ -49,4 +63,4 @@ Linux 和 macOS 可运行以下命令生成未签名的 release 包。
 
 ## 验证与限制
 
-详见测试报告.md。应用安装后离线运行。构建使用 JDK 21、SDK 35。执行 .\gradlew.bat assembleRelease 可构建未签名版本，需另行签名。试读包使用历史测试密钥，密钥未放入源码包。EPUB 限常见可重排、无 DRM 的书籍，不支持完整 CSS 或手动编码切换。
+详见测试报告.md。应用安装后离线运行。构建使用 JDK 21、SDK 35。执行 .\gradlew.bat assembleRelease 可构建未签名版本，需另行签名。GitHub 发布的 APK 使用项目专用签名，私钥不包含在仓库中。EPUB 限常见可重排、无 DRM 的书籍，不支持完整 CSS 或手动编码切换。
