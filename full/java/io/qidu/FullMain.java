@@ -22,6 +22,8 @@ public final class FullMain extends Main {
     final ExecutorService worker=Executors.newSingleThreadExecutor();
     int request;
     Future<?> task;
+    final Handler updateHandler=new Handler(Looper.getMainLooper());
+    boolean updateBusy,autoQueued;
     interface Job<T>{T run()throws Exception;}
     interface Done<T>{void show(T t)throws Exception;}
 
@@ -29,7 +31,71 @@ public final class FullMain extends Main {
         library=new Library(this);
         super.onCreate(state);
     }
-    @Override protected void onDestroy(){request++;worker.shutdownNow();super.onDestroy();}
+    @Override protected void onDestroy(){request++;updateHandler.removeCallbacksAndMessages(null);worker.shutdownNow();super.onDestroy();}
+    @Override protected void onResume(){
+        super.onResume();
+        if(library==null||autoQueued||!prefs.getBoolean("automaticUpdateCheck",false))return;
+        long last=prefs.getLong("automaticUpdateLastCheck",0);
+        if(System.currentTimeMillis()-last<24L*60*60*1000)return;
+        autoQueued=true;
+        updateHandler.postDelayed(()->{
+            autoQueued=false;
+            if(!isFinishing()&&!isDestroyed()&&book==null&&(panel==null||!panel.isShowing()))checkUpdates(false);
+        },1800);
+    }
+    boolean fullBuild(){return BuildConfig.APPLICATION_ID.endsWith(".full");}
+    UpdateInfo fetchUpdate()throws Exception{
+        String body=Source.fetch(Source.url("https://api.github.com/repos/George01230123/QiduReader-Android/releases?per_page=20",null),524288);
+        return UpdateInfo.best(new JSONArray(body),BuildConfig.VERSION_NAME,fullBuild());
+    }
+    void showUpdate(UpdateInfo update,boolean manual){
+        if(isFinishing()||isDestroyed()||book!=null)return;
+        if(update==null){
+            if(manual)new AlertDialog.Builder(this).setTitle("已是最新版").setMessage("当前版本 "+BuildConfig.VERSION_NAME)
+                .setPositiveButton("知道了",null).show();
+            else toast("栖读已是最新版");
+            return;
+        }
+        new AlertDialog.Builder(this).setTitle("发现新版本 "+update.version)
+            .setMessage("下载页面由 GitHub 托管。你可以查看版本说明并自行下载、确认安装。自动检查只读取公开版本信息，不会静默下载或安装。")
+            .setNegativeButton("稍后",null).setPositiveButton("查看下载", (d,w)->openReleasePage(update.url)).show();
+    }
+    void checkUpdates(boolean manual){
+        if(updateBusy)return;
+        prefs.edit().putLong("automaticUpdateLastCheck",System.currentTimeMillis()).apply();
+        updateBusy=true;
+        if(manual){
+            run("检查更新",this::fetchUpdate,u->{updateBusy=false;showUpdate(u,true);});
+            if(panel!=null)panel.setOnDismissListener(d->{if(panel==d)panel=null;updateBusy=false;});
+            return;
+        }
+        worker.execute(()->{
+            UpdateInfo update=null;Exception failure=null;
+            try{update=fetchUpdate();}catch(Exception e){failure=e;}
+            UpdateInfo found=update;boolean failed=failure!=null;
+            runOnUiThread(()->{
+                updateBusy=false;
+                if(!failed&&found!=null&&book==null&&!isFinishing()&&!isDestroyed())showUpdate(found,false);
+            });
+        });
+    }
+    @Override void updateSettings(LinearLayout panel){
+        panel.addView(label("应用更新",16,ink));
+        Switch automatic=new Switch(this);automatic.setText("自动检查新版（每 24 小时一次）");automatic.setTextColor(ink);
+        automatic.setChecked(prefs.getBoolean("automaticUpdateCheck",false));panel.addView(automatic);
+        automatic.setOnCheckedChangeListener((button,enabled)->{
+            if(!enabled){prefs.edit().putBoolean("automaticUpdateCheck",false).apply();return;}
+            automatic.setChecked(false);
+            new AlertDialog.Builder(this).setTitle("开启自动检查？")
+                .setMessage("每 24 小时会向 GitHub 查询公开版本号。GitHub 会收到网络连接信息。更新需要你打开下载页并确认安装。")
+                .setNegativeButton("取消",null).setPositiveButton("开启",(d,w)->{
+                    prefs.edit().putBoolean("automaticUpdateCheck",true).remove("automaticUpdateLastCheck").apply();
+                    automatic.setChecked(true);checkUpdates(true);
+                }).show();
+        });
+        panel.addView(action("现在检查更新",()->checkUpdates(true)));
+        panel.addView(label("不会静默下载或安装。离线 Lite 版仍不联网。",13,muted));
+    }
     @Override File bookDir(String k){return k.startsWith("web_")?new File(library.root,k):super.bookDir(k);}
     @Override void open(String k){
         if(!k.startsWith("web_")||currentBook!=null&&currentBook.ids.contains(k)){super.open(k);return;}

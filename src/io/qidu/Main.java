@@ -84,16 +84,16 @@ public class Main extends Activity {
   LinearLayout body=box(false);body.setPadding(dp(22),dp(24),dp(22),dp(20));
   File[] fs=root.listFiles(f->f.getName().length()==64&&new File(f,"index").exists());
   if(fs==null||fs.length==0){
-   ScrollView empty=new ScrollView(this);empty.setFillViewport(true);page.addView(empty,-1,-1);empty.addView(body);body.setGravity(17);
+   FrameLayout home=new FrameLayout(this);page.addView(home,-1,-1);ScrollView empty=new ScrollView(this);empty.setFillViewport(true);home.addView(empty,-1,-1);empty.addView(body);body.setGravity(17);
    ImageView icon=new ImageView(this);icon.setImageDrawable(getApplicationInfo().loadIcon(getPackageManager()));body.addView(icon,dp(78),dp(78));
    TextView logo=label("栖读",32,accent);logo.setTypeface(Typeface.SERIF,1);body.addView(logo);
    body.addView(label("把喜欢的书，留在手边",15,muted));
    TextView start=action("＋  导入 TXT / EPUB",this::pick);round(start,accent,26);start.setTextColor(paper);
    LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(238),dp(54));lp.topMargin=dp(36);body.addView(start,lp);
-   TextView tip=label("会保存一份本地副本，卸载前请保留原书",12,muted);tip.setGravity(17);body.addView(tip);extras(body);return;
+   TextView tip=label("会保存一份本地副本，卸载前请保留原书",12,muted);tip.setGravity(17);body.addView(tip);extras(body);homeSettingsButton(home);return;
   }
   Arrays.sort(fs,(a,b)->Long.compare(prefs.getLong(b.getName()+"time",0),prefs.getLong(a.getName()+"time",0)));
-  ScrollView scroll=new ScrollView(this);page.addView(scroll,-1,-1);scroll.addView(body);
+  FrameLayout home=new FrameLayout(this);page.addView(home,-1,-1);ScrollView scroll=new ScrollView(this);home.addView(scroll,-1,-1);body.setPadding(dp(22),dp(24),dp(22),dp(90));scroll.addView(body);
   LinearLayout header=box(true);body.addView(header);TextView logo=label("栖读",30,accent);logo.setTypeface(Typeface.SERIF,1);weight(header,logo);header.addView(action("＋ 导入",this::pick));
   extras(body);
   for(int i=0;i<fs.length;i++){
@@ -109,6 +109,29 @@ public class Main extends Activity {
     remove(f);SharedPreferences.Editor ed=prefs.edit();for(String key:prefs.getAll().keySet())if(key.startsWith(k))ed.remove(key);ed.commit();shelf();
    }).show();return true;});body.addView(item,-1,-2);
   }
+  homeSettingsButton(home);
+ }
+ void homeSettingsButton(FrameLayout home){
+  TextView button=action("⚙  设置",this::homeSettings);button.setTextColor(Color.WHITE);button.setBackgroundTintList(android.content.res.ColorStateList.valueOf(accent));round(button,accent,24);
+  FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(dp(112),dp(54),Gravity.RIGHT|Gravity.BOTTOM);lp.setMargins(0,0,dp(18),dp(18));home.addView(button,lp);
+ }
+ void homeSettings(){
+  LinearLayout l=box(false);l.setPadding(dp(18),dp(10),dp(18),dp(12));
+  LinearLayout head=box(true);weight(head,label("设置",20,ink));head.addView(action("关闭",this::closePanel));l.addView(head);
+  l.addView(label("阅读方向",16,ink));
+  String[] modes={"跟随系统","竖屏滚动","横屏翻页"};
+  for(int i=0;i<modes.length;i++){
+   int choice=i;TextView row=action((mode()==i?"✓  ":"")+modes[i],()->{closePanel();prefs.edit().putInt("readingMode",choice).apply();homeSettings();});row.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);l.addView(row,-1,-2);
+  }
+  updateSettings(l);
+  ScrollView wrap=new ScrollView(this);wrap.addView(l);showSheet(wrap,-2);
+ }
+ void updateSettings(LinearLayout panel){
+  panel.addView(label("应用更新",16,ink));panel.addView(label("更新检查与安装需要联网并由你确认。",13,muted));
+  panel.addView(action("在浏览器中检查新版",()->openReleasePage("https://github.com/George01230123/QiduReader-Android/releases/latest")));
+ }
+ void openReleasePage(String link){
+  try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(link)));}catch(Exception e){toast("未找到可打开链接的应用");}
  }
  void extras(LinearLayout body){}
  void pick(){
@@ -290,7 +313,6 @@ public class Main extends Activity {
       }
      }
     }
-    if(e.getX()<dp(40)&&e.getY()<dp(46)){marks.toggle();return false;}
     if(paging){
      float side=e.getX()/pages.getWidth();
      if(side<.32f)pages.turn(-1);else if(side>.68f)pages.turn(1);else menu();
@@ -342,7 +364,10 @@ public class Main extends Activity {
   final ListView reader=list;
   FrameLayout surface=new FrameLayout(this);surface.addView(reader,-1,-1);
   marks=new Bookmarks(this);
-  surface.addView(marks.ribbon,new FrameLayout.LayoutParams(dp(Math.min(margin,20)),dp(46),Gravity.LEFT|Gravity.TOP));
+  LinearLayout bookmarkBar=box(true);bookmarkBar.setPadding(dp(margin),0,dp(8),0);
+  marks.control=action("",marks::toggle);marks.control.setGravity(Gravity.LEFT|Gravity.CENTER_VERTICAL);marks.control.setPadding(dp(8),0,dp(12),0);marks.control.setMinHeight(dp(40));marks.refresh(target);round(marks.control,card,12);
+  bookmarkBar.addView(marks.control,-2,-1);bookmarkBar.addView(label("记住当前这一屏",12,muted));
+  page.addView(bookmarkBar,-1,dp(42));
   page.addView(surface,new LinearLayout.LayoutParams(-1,0,1));
   LinearLayout bar=box(true);bar.setPadding(dp(margin),0,dp(6),0);
   chapterLabel=label("",12,muted);chapterLabel.setSingleLine();chapterLabel.setEllipsize(TextUtils.TruncateAt.END);
@@ -437,7 +462,7 @@ public class Main extends Activity {
   LinearLayout options=box(true);l.addView(options);
   weight(options,action("书签",marks::show));
   weight(options,action("排版",this::typography));
-  weight(options,action("方向",this::chooseMode));
+
   weight(options,action(night?"日间":"夜间",()->{
    prefs.edit().putBoolean("night",!night).apply();closePanel();render(offset);
   }));

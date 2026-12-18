@@ -13,6 +13,7 @@ final class Bookmarks {
     final String key;
     final ArrayList<JSONObject> items=new ArrayList<>();
     final Ribbon ribbon;
+    TextView control;
     Bookmarks(Main main){
         m=main;
         key=m.bookmarkGroup()+"bookmarks";
@@ -50,6 +51,7 @@ final class Bookmarks {
     }
     void refresh(int position){
         boolean active=find(position)!=null;
+        if(control!=null){control.setText(active?"✓ 本页已加书签":"▮ 添加本页书签");control.setContentDescription(active?"已为本页添加书签，点按查看":"添加当前页书签");}
         if(active!=ribbon.marked){
             ribbon.marked=active;ribbon.setContentDescription(active?"已加书签，点按管理":"添加书签");ribbon.invalidate();
         }
