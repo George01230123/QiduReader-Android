@@ -1,0 +1,41 @@
+plugins {
+    id 'com.android.application' version '8.8.2'
+}
+
+android {
+    namespace 'io.qidu'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'io.qidu'
+        minSdk 26
+        targetSdk 35
+        versionCode 4
+        versionName '0.2.2'
+
+    }
+
+    if (project.hasProperty("qiduDebugKey")) {
+        signingConfigs.debug.storeFile = file(project.property("qiduDebugKey"))
+    }
+    sourceSets {
+        main {
+            manifest.srcFile 'AndroidManifest.xml'
+            java.srcDirs = ['src']
+            res.srcDirs = ['res']
+        }
+        test {
+            java.srcDirs = ['test/java']
+            resources.srcDirs = ['test/resources']
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+}
