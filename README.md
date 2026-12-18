@@ -7,11 +7,20 @@
 | Lite 0.3.1 · 离线版 | [APK · 57 KB](https://github.com/George01230123/QiduReader-Android/releases/download/v0.3.1/QiduReader-Lite-0.3.1.apk) · [SHA-256](https://github.com/George01230123/QiduReader-Android/releases/download/v0.3.1/QiduReader-Lite-0.3.1.apk.sha256) | 无联网权限，设置页提供手动检查入口 |
 | Full 0.4.0-preview04 · 书源预览版 | [APK · 1.22 MiB](https://github.com/George01230123/QiduReader-Android/releases/download/v0.4.0-preview04/QiduReader-Full-0.4.0-preview04.apk) · [SHA-256](https://github.com/George01230123/QiduReader-Android/releases/download/v0.4.0-preview04/QiduReader-Full-0.4.0-preview04.apk.sha256) | 联网权限，书架右下角「设置」管理书源、方向与更新，可与 Lite 并存 |
 
-书签按钮位于阅读页面顶部。方向和更新选项位于主页面右下角设置。Full 自动更新默认关闭。开启前显示网络说明，之后每日最多检查一次；只提供下载页，不自动下载或安装。Lite 始终离线。
+书签按钮位于阅读页面顶部。方向和更新选项位于主页面右下角设置。Full 自动更新默认关闭。用户开启后，仅在书架显示且满 24 小时检查一次，不在后台定时运行；只显示下载页，由用户决定是否安装。Lite 始终离线。
+
+![书架右下角的设置入口](docs/home-settings.png)
+
+![方向与自动更新选项，自动检查默认关闭](docs/settings.png)
+
+![阅读页顶部的添加书签按钮](docs/bookmark-control.png)
+
+
 
 Full 可试读离线示例《雨停以后》。只导入可信且获授权的书源，网站会收到访问及搜索请求。当前仅支持部分简单 CSS 规则，真实书源兼容性有限。详见[使用说明](docs/preview.md)及[示例 JSON](docs/sample-source.json)。
 
 [Windows 版](https://github.com/George01230123/QiduReader)独立维护。旧调试签名包无法直接覆盖正式版。尚未在 F-Droid 上架。
+
 ## 当前功能
 
 - 系统文件选择器导入 TXT / EPUB。应用复制一份到私有目录，仅访问所选文件，不扫描全盘。
@@ -23,7 +32,7 @@ Full 可试读离线示例《雨停以后》。只导入可信且获授权的书
 
 ## 阅读操作
 
-滚动模式滚动模式轻点正文上方或下方翻动，轻点中间或底部「菜单」打开控制面板。底部章节名可直接进入目录。进度按屏幕顶部文字在全书中的位置计算，因此到最后一屏时可能小于 100%。跳章后可在菜单点「回到原处」。调整字号、行距和边距时可连续点按，点面板外收起。阅读 EPUB 时点脚注后可用系统返回键回到引用处。
+竖屏滚动时轻点正文上方或下方翻动，轻点中间或底部「菜单」打开控制面板。横屏模式左右滑动或轻点两侧翻页。方向设置位于主页面右下角。底部章节名可直接进入目录。进度按屏幕顶部文字在全书中的位置计算，因此到最后一屏时可能小于 100%。跳章后可在菜单点「回到原处」。调整字号、行距和边距时可连续点按，点面板外收起。阅读 EPUB 时点脚注后可用系统返回键回到引用处。
 
 ## 构建
 
