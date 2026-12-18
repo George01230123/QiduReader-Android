@@ -20,6 +20,10 @@ APK SHA-256
 
 [Windows 版](https://github.com/George01230123/QiduReader) 独立维护。
 
+## 本地开发分支
+
+本分支包含书签预览和可选的在线书源版本。上方链接指向已发布的离线版。详见[两版构建、试读和隐私说明](docs/preview.md)及[示例书源](docs/sample-source.json)。默认构建保持离线，另加 -Pfull 构建独立包名的联网版本。
+
 ## 当前功能
 
 - 系统文件选择器导入 TXT / EPUB。应用复制一份到私有目录，仅访问所选文件，不扫描全盘。

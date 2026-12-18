@@ -1,0 +1,19 @@
+{
+  "bookSourceName": "栖读示例 · 离线",
+  "bookSourceUrl": "https://sample.qidu.invalid/",
+  "searchUrl": "/search?q={{key}}",
+  "ruleSearch": {
+    "bookList": "@css:.book",
+    "name": "a@text",
+    "author": ".author@text",
+    "bookUrl": "a@href"
+  },
+  "ruleToc": {
+    "chapterList": "@css:.chapter",
+    "chapterName": "text",
+    "chapterUrl": "href"
+  },
+  "ruleContent": {
+    "content": "@css:article p@text"
+  }
+}
