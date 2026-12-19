@@ -11,11 +11,11 @@ android {
 
     defaultConfig {
         applicationId online ? 'io.qidu.full' : 'io.qidu'
-        manifestPlaceholders = [entry: online ? 'io.qidu.FullMain' : 'io.qidu.Main', title: online ? '栖读 · 书源' : '栖读']
+        manifestPlaceholders = [entry: online ? 'io.qidu.FullMain' : 'io.qidu.Main', title: online ? '栖读 Full' : '栖读']
         minSdk 26
         targetSdk 35
-        versionCode 9
-        versionName online ? '0.4.0-preview06' : '0.3.3'
+        versionCode 10
+        versionName online ? '0.4.0-preview07' : '0.3.4'
 
     }
 

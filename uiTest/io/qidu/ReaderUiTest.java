@@ -90,6 +90,13 @@ public class ReaderUiTest {
         }
         m.homeSettings();
         View panel=m.panel.getWindow().getDecorView();
+        if(BuildConfig.APPLICATION_ID.endsWith(".full")){
+            assertNotNull(find(m.page,"＋ 添加书源或试读示例"));
+            assertNotNull(find(panel,"Full · 书源版  "+BuildConfig.VERSION_NAME));
+        }else{
+            assertNotNull(find(panel,"下载 Full 书源版"));
+            assertTrue(Main.FULL_APK.endsWith("QiduReader-Full-0.4.0-preview07.apk"));
+        }
         assertTrue(((RadioButton)find(panel,"左右翻页")).isChecked());
         panel.measure(View.MeasureSpec.makeMeasureSpec(720,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(1280,View.MeasureSpec.AT_MOST));
         panel.layout(0,0,720,panel.getMeasuredHeight());panel.jumpDrawablesToCurrentState();capture(panel,"settings");

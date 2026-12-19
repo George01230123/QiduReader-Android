@@ -41,7 +41,8 @@ public final class FullMain extends Main {
         autoQueued=true;
         updateHandler.postDelayed(()->{
             autoQueued=false;
-            if(!isFinishing()&&!isDestroyed()&&book==null&&(panel==null||!panel.isShowing()))checkUpdates(false);
+            if(hasWindowFocus()&&!isFinishing()&&!isDestroyed()&&!busy&&book==null&&prefs.getBoolean("automaticUpdateCheck",false)
+                &&System.currentTimeMillis()-prefs.getLong("automaticUpdateLastCheck",0)>=86400000L)checkUpdates(false);
         },1800);
     }
     boolean fullBuild(){return BuildConfig.APPLICATION_ID.endsWith(".full");}
@@ -57,9 +58,9 @@ public final class FullMain extends Main {
             else toast("栖读已是最新版");
             return;
         }
-        new AlertDialog.Builder(this).setTitle("发现新版本 "+update.version)
-            .setMessage("下载页面由 GitHub 托管。你可以查看版本说明并自行下载、确认安装。自动检查只读取公开版本信息，不会静默下载或安装。")
-            .setNegativeButton("稍后",null).setPositiveButton("查看下载", (d,w)->openReleasePage(update.url)).show();
+        new AlertDialog.Builder(this).setTitle("发现 Full 新版本 "+update.version)
+            .setMessage("请下载文件名含 Full 的 APK。安装前可在 GitHub 查看版本说明。")
+            .setNegativeButton("稍后",null).setNeutralButton("版本说明",(d,w)->openReleasePage(update.url)).setPositiveButton("下载 Full", (d,w)->openReleasePage(update.download)).show();
     }
     void checkUpdates(boolean manual){
         if(updateBusy)return;
@@ -76,7 +77,7 @@ public final class FullMain extends Main {
             UpdateInfo found=update;boolean failed=failure!=null;
             runOnUiThread(()->{
                 updateBusy=false;
-                if(!failed&&found!=null&&book==null&&!isFinishing()&&!isDestroyed())showUpdate(found,false);
+                if(!failed&&found!=null&&hasWindowFocus()&&!busy&&book==null&&!isFinishing()&&!isDestroyed()&&prefs.getBoolean("automaticUpdateCheck",false))showUpdate(found,false);
             });
         });
     }
@@ -86,6 +87,7 @@ public final class FullMain extends Main {
         automatic.setChecked(prefs.getBoolean("automaticUpdateCheck",false));panel.addView(automatic);
         automatic.setOnCheckedChangeListener((button,enabled)->{
             if(!enabled){prefs.edit().putBoolean("automaticUpdateCheck",false).apply();return;}
+            if(prefs.getBoolean("automaticUpdateCheck",false))return;
             automatic.setChecked(false);
             new AlertDialog.Builder(this).setTitle("开启自动检查？")
                 .setMessage("每 24 小时会向 GitHub 查询公开版本号。GitHub 会收到网络连接信息。更新需要你打开下载页并确认安装。")
@@ -109,8 +111,22 @@ public final class FullMain extends Main {
         });
     }
     @Override void shelf(){currentBook=null;super.shelf();}
+    @Override String edition(){return "Full · 书源版";}
+    TextView sourceStatus;
+    void refreshSourceStatus(){
+        if(sourceStatus==null)return;
+        List<String> hosts=library.keys("src:");
+        int enabled=0;
+        for(String host:hosts)if(library.db.getBoolean("enabled:"+host,true))enabled++;
+        sourceStatus.setText(hosts.isEmpty()?"＋ 添加书源或试读示例":
+            enabled==0?"书源全部停用 · 点此管理":"已启用 "+enabled+" / "+hosts.size()+" 个书源 · 管理");
+    }
     @Override void sourceCenter(){manage();}
     @Override void extras(LinearLayout parent){
+        sourceStatus=button("",this::manage);
+        sourceStatus.setTextSize(15);
+        refreshSourceStatus();
+        parent.addView(sourceStatus,-1,-2);
         LinearLayout row=box(true);
         weight(row,action("找书",this::search));
         weight(row,action("在线书架",this::books));
@@ -172,6 +188,7 @@ public final class FullMain extends Main {
         e.setSingleLine();e.setMinHeight(dp(50));return e;
     }
     void manage(){
+        refreshSourceStatus();
         LinearLayout l=sheet("书源管理");
         l.addView(label("导入书源后点「找书」搜索书名。没有规则文件时，可先试读下方示例。",14,ink));
         LinearLayout bar=box(true);l.addView(bar);
@@ -188,7 +205,7 @@ public final class FullMain extends Main {
             LinearLayout item=box(true);l.addView(item);
             Switch toggle=new Switch(this);toggle.setText(title);toggle.setTextColor(ink);
             toggle.setChecked(library.db.getBoolean("enabled:"+h,true));toggle.setMinHeight(dp(48));
-            toggle.setOnCheckedChangeListener((v,b)->library.db.edit().putBoolean("enabled:"+h,b).apply());
+            toggle.setOnCheckedChangeListener((v,b)->{library.db.edit().putBoolean("enabled:"+h,b).apply();refreshSourceStatus();});
             weight(item,toggle);
             item.addView(action("移除",()->new AlertDialog.Builder(this).setTitle("移除 "+title+"？")
                 .setMessage("已缓存的章节可以继续阅读。").setNegativeButton("取消",null)

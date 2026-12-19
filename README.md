@@ -1,12 +1,16 @@
 # 栖读 · Qidu Reader for Android
 
-轻量的 TXT 和 EPUB 阅读器，支持书签和左右翻页和上下滚动。Android 8.0 及以上，无广告、无需账号。导入时保存本地副本，请保留原书。
+**[下载 Full 书源版 · 0.4.0-preview07（1.22 MiB）](https://github.com/George01230123/QiduReader-Android/releases/download/v0.3.4/QiduReader-Full-0.4.0-preview07.apk)**
 
-| 版本 | 下载 | 网络与安装 |
-| --- | --- | --- |
-| Lite 0.3.3 · 离线版 | [APK · 57 KB](https://github.com/George01230123/QiduReader-Android/releases/download/v0.3.3/QiduReader-Lite-0.3.3.apk) · [SHA-256](https://github.com/George01230123/QiduReader-Android/releases/download/v0.3.3/QiduReader-Lite-0.3.3.apk.sha256) | 无联网权限，设置页提供手动检查入口 |
-| Full 0.4.0-preview06 · 书源预览版 | [APK · 1.22 MiB](https://github.com/George01230123/QiduReader-Android/releases/download/v0.4.0-preview06/QiduReader-Full-0.4.0-preview06.apk) · [SHA-256](https://github.com/George01230123/QiduReader-Android/releases/download/v0.4.0-preview06/QiduReader-Full-0.4.0-preview06.apk.sha256) | 联网权限，首页底部「书源」直接管理规则，可与 Lite 并存 |
+想导入书源、搜书或在线阅读，选 Full。安装后打开「栖读 Full」，点「添加书源或试读示例」。支持本地 TXT 和 EPUB。书源功能仍在预览阶段。
 
+**[下载 Lite 离线版 · 0.3.4（57 KB）](https://github.com/George01230123/QiduReader-Android/releases/download/v0.3.4/QiduReader-Lite-0.3.4.apk)**
+
+只读本地 TXT 和 EPUB，选 Lite。无联网权限。首页「书源」可打开已安装的 Full，设置里也可以直接下载 Full。
+
+两个版本需要 Android 8.0 及以上，可同时安装。书架、书签和进度互相独立。保留原书和原应用，避免丢失进度。只安装 .apk 文件，.sha256 文件用于校验。
+
+[Full 校验值](https://github.com/George01230123/QiduReader-Android/releases/download/v0.3.4/QiduReader-Full-0.4.0-preview07.apk.sha256) · [Lite 校验值](https://github.com/George01230123/QiduReader-Android/releases/download/v0.3.4/QiduReader-Lite-0.3.4.apk.sha256) · [全部版本](https://github.com/George01230123/QiduReader-Android/releases)
 阅读页顶部有小书签标签，点击后会显示较大的成功提示。阅读方式和更新选项位于主页面右下角设置。Full 自动更新默认关闭。用户开启后，仅在书架显示且满 24 小时检查一次，不在后台定时运行；只显示下载页，由用户决定是否安装。Lite 始终离线。
 
 ![书架右下角的设置入口](docs/home-settings.png)
@@ -21,7 +25,7 @@
 
 ## Full
 
-点书架底部绿色「书源」进入管理。Lite 会尝试打开已安装的 Full，尚未安装时提供下载说明。两个版本的书架独立。Full 可试读离线示例《雨停以后》。只导入可信且获授权的书源，网站会收到访问及搜索请求。当前仅支持部分简单 CSS 规则，真实书源兼容性有限。详见[使用说明](docs/preview.md)及[示例 JSON](docs/sample-source.json)。
+点书架底部绿色「书源」进入管理。Lite 会尝试打开已安装的 Full，尚未安装时提供下载按钮。两个版本的书架独立。Full 可试读离线示例《雨停以后》。只导入可信且获授权的书源，网站会收到访问及搜索请求。当前仅支持部分简单 CSS 规则，真实书源兼容性有限。详见[使用说明](docs/preview.md)及[示例 JSON](docs/sample-source.json)。
 
 [Windows 版](https://github.com/George01230123/QiduReader)独立维护。旧调试签名包无法直接覆盖正式版。尚未在 F-Droid 上架。
 

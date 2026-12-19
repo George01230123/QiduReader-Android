@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package io.qidu;
 
-import java.util.Locale;
+
 import java.util.regex.*;
 import org.json.*;
 
 final class UpdateInfo {
     final String tag,url,version;
+    String download;
     final int major,minor,patch,preview;
     final boolean prerelease;
-    private UpdateInfo(String t,int a,int b,int c,int p,boolean pre){
-        tag=t;major=a;minor=b;patch=c;preview=p;prerelease=pre;version=a+"."+b+"."+c+(pre?"-preview"+p:"");
+    private UpdateInfo(String t,int a,int b,int c,int p,boolean pre){this(t,a,b,c,p,pre,t.startsWith("v")?t.substring(1):t);}
+    private UpdateInfo(String t,int a,int b,int c,int p,boolean pre,String display){
+        tag=t;major=a;minor=b;patch=c;preview=p;prerelease=pre;version=display;
         url="https://github.com/George01230123/QiduReader-Android/releases/tag/"+t;
     }
     static UpdateInfo parse(String tag,boolean pre){
@@ -36,18 +38,24 @@ final class UpdateInfo {
         String assetName=full?"QiduReader-Full-":"QiduReader-Lite-";
         for(int i=0;i<releases.length();i++){
             JSONObject release=releases.optJSONObject(i);if(release==null||release.optBoolean("draft",true))continue;
-            boolean pre=release.optBoolean("prerelease",false);
-            if(pre&&!full)continue;
-            UpdateInfo candidate=parse(release.optString("tag_name"),pre);
-            if(candidate==null||candidate.compare(local)<=0)continue;
-            if(best!=null&&candidate.compare(best)<=0)continue;
-            JSONArray assets=release.optJSONArray("assets");boolean apk=false;
-            if(assets!=null)for(int n=0;n<assets.length();n++){
+            String tag=release.optString("tag_name");
+            if(parse(tag,release.optBoolean("prerelease",false))==null)continue;
+            if(!full&&release.optBoolean("prerelease",false))continue;
+            // A shared release may contain two independently versioned APKs.
+            JSONArray assets=release.optJSONArray("assets");
+            if(assets==null)continue;
+            for(int n=0;n<assets.length();n++){
                 JSONObject item=assets.optJSONObject(n);
-                if(item!=null&&item.optString("name").startsWith(assetName)
-                    &&item.optString("name").endsWith(".apk")){apk=true;break;}
+                if(item==null)continue;
+                String file=item.optString("name");
+                if(!file.startsWith(assetName)||!file.endsWith(".apk"))continue;
+                String v=file.substring(assetName.length(),file.length()-4);
+                UpdateInfo candidate=parse(v,v.contains("-preview"));
+                if(candidate==null||!v.equals(candidate.version)||(!full&&candidate.prerelease))continue;
+                if(candidate.compare(local)<=0||(best!=null&&candidate.compare(best)<=0))continue;
+                best=new UpdateInfo(tag,candidate.major,candidate.minor,candidate.patch,candidate.preview,candidate.prerelease,v);
+                best.download="https://github.com/George01230123/QiduReader-Android/releases/download/"+tag+"/"+file;
             }
-            if(apk)best=candidate;
         }
         return best;
     }

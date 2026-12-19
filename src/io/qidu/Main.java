@@ -108,6 +108,9 @@ public class Main extends Activity {
   }
   homeSettingsButton();
  }
+ static final String RELEASES="https://github.com/George01230123/QiduReader-Android/releases/";
+ static final String FULL_APK=RELEASES+"download/v0.3.4/QiduReader-Full-0.4.0-preview07.apk";
+ String edition(){return "Lite · 离线版";}
  void sourceCenter(){
   try{
    startActivity(new Intent().setClassName("io.qidu.full","io.qidu.FullMain")
@@ -115,12 +118,12 @@ public class Main extends Activity {
    return;
   }catch(ActivityNotFoundException|SecurityException unavailable){}
   new AlertDialog.Builder(this).setTitle("书源需要 Full 版")
-   .setMessage("当前是 Lite 离线版。安装「栖读 · 书源」后，在首页点书源即可导入 JSON 或试读示例。两个版本可以并存，书架和进度独立，无需卸载 Lite。")
-   .setNegativeButton("关闭",null).setPositiveButton("查看 Full 版",(d,i)->openReleasePage("https://github.com/George01230123/QiduReader-Android#full")).show();
+   .setMessage("当前是 Lite 离线版。安装「栖读 Full」后，在首页点书源即可导入 JSON 或试读示例。两个版本可以并存，书架和进度独立，无需卸载 Lite。")
+   .setNegativeButton("关闭",null).setNeutralButton("版本说明",(d,i)->openReleasePage(RELEASES+"latest")).setPositiveButton("下载 Full",(d,i)->openReleasePage(FULL_APK)).show();
  }
  void homeSettingsButton(){
   LinearLayout dock=box(true);dock.setPadding(dp(16),dp(6),dp(16),dp(10));
-  TextView name=label(BuildConfig.APPLICATION_ID.endsWith(".full")?"Full · 书源版":"Lite · 离线版",13,muted);
+  TextView name=label(edition(),13,muted);
   weight(dock,name);
   TextView sources=action("书源",this::sourceCenter);round(sources,accent,22);sources.setTextColor(paper);
   dock.addView(sources,dp(84),dp(48));dock.addView(action("⚙ 设置",this::homeSettings));
@@ -129,13 +132,15 @@ public class Main extends Activity {
  void homeSettings(){
   LinearLayout l=box(false);l.setPadding(dp(18),dp(10),dp(18),dp(12));
   LinearLayout head=box(true);weight(head,label("设置",20,ink));head.addView(action("关闭",this::closePanel));l.addView(head);
+  l.addView(label(edition()+"  "+BuildConfig.VERSION_NAME,14,accent));
   l.addView(label("阅读方式",16,ink));
   modeChoices(l);
   updateSettings(l);
   ScrollView wrap=new ScrollView(this);wrap.addView(l);showSheet(wrap,-2);
  }
  void updateSettings(LinearLayout panel){
-  panel.addView(label("应用更新",16,ink));panel.addView(label("更新检查与安装需要联网并由你确认。",13,muted));
+  panel.addView(label("应用更新",16,ink));panel.addView(label("Lite 仅供离线阅读。想导入书源，请安装 Full，两个版本的书架独立。",13,muted));
+  panel.addView(action("下载 Full 书源版",()->openReleasePage(FULL_APK)));
   panel.addView(action("在浏览器中检查新版",()->openReleasePage("https://github.com/George01230123/QiduReader-Android/releases/latest")));
  }
  void openReleasePage(String link){
