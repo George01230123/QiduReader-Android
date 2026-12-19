@@ -39,6 +39,13 @@ public class ReaderUiTest {
         }
         return null;
     }
+    TextView findStartingWith(View view,String prefix){
+        if(view instanceof TextView&&((TextView)view).getText().toString().startsWith(prefix))return (TextView)view;
+        if(view instanceof ViewGroup){ViewGroup group=(ViewGroup)view;for(int i=0;i<group.getChildCount();i++){
+            TextView hit=findStartingWith(group.getChildAt(i),prefix);if(hit!=null)return hit;
+        }}
+        return null;
+    }
     void draw(){
         for(int i=0;i<4;i++){
             m.page.measure(View.MeasureSpec.makeMeasureSpec(720,View.MeasureSpec.EXACTLY),
@@ -78,7 +85,12 @@ public class ReaderUiTest {
         TextView source=find(m.page,"书源");assertNotNull(source);
         assertTrue(source.getWidth()>0);source.performClick();
         if(BuildConfig.APPLICATION_ID.endsWith(".full")){
-            assertNotNull(find(m.panel.getWindow().getDecorView(),"本地 JSON"));m.closePanel();
+            View management=m.panel.getWindow().getDecorView();
+            assertNotNull(find(management,"本地 JSON"));
+            assertNotNull(find(management,"书源仓库"));
+            assertNotNull(find(management,"导出规则 JSON"));
+            assertNotNull(findStartingWith(management,"共 "));
+            m.closePanel();
         }else{
             android.app.AlertDialog dialog=org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
             if(dialog!=null){assertTrue(dialog.isShowing());dialog.dismiss();}

@@ -14,7 +14,7 @@ import org.jsoup.select.Elements;
 
 final class Source {
     static final String DEMO="sample.qidu.invalid";
-    final String name,host,search,raw;
+    final String name,host,search,raw,id,group;
     final Rule results,title,author,detail,contents,chapters,chapter,link,body;
     static class Invalid extends IOException { Invalid(String message){super(message);} }
     static HttpUrl url(String value,String expected) throws Invalid {
@@ -70,24 +70,65 @@ final class Source {
         }
     }
     static final class Rule {
-        final String css;
+        final String css,extract;
         Rule(String rule,String suffix)throws Invalid{
             String s=rule.trim().replaceFirst("(?i)^@css:","");
+            String operationValue=suffix;
             if(s.startsWith("class."))s="."+s.substring(6);
             else if(s.startsWith("id."))s="#"+s.substring(3);
             else if(s.startsWith("tag."))s=s.substring(4);
-            if(!suffix.isEmpty()&&s.endsWith("@"+suffix))s=s.substring(0,s.length()-suffix.length()-1);
-            if(s.equals(suffix)&&!suffix.isEmpty())s="";
-            if(s.length()>120||s.matches(".*\\.\\d+(@.*)?$")||!s.matches("[a-zA-Z0-9_#. >-]*")||s.split(" +").length>6)
+            if(!suffix.isEmpty()&&s.equalsIgnoreCase(suffix))s="";
+            int delimiter=s.lastIndexOf('@');
+            if(delimiter>=0){
+                String operation=s.substring(delimiter+1).trim().toLowerCase(Locale.ROOT);
+                if(!operation.isEmpty()){
+                    if(!operation.matches("text|textnodes|owntext|html|all|href|src"))
+                        throw new Invalid("暂不支持此书源取值方式 @"+operation);
+                    operationValue=operation;
+                    s=s.substring(0,delimiter).trim();
+                }
+            }
+            if(s.startsWith("@css:"))s=s.substring(5);
+            if(s.matches("^(?:class|id|tag)\\.$"))throw new Invalid("书源规则缺少选择器");
+            if(s.length()>160||s.matches(".*\\.\\d+$")||!safeCss(s)||s.split(" +").length>8)
                 throw new Invalid("暂不支持此规则，支持简单 CSS、@text 和 @href");
+            extract=operationValue;
             css=s;
             try{if(!css.isEmpty())Jsoup.parse("").select(css);}
             catch(IllegalArgumentException e){throw new Invalid("CSS 选择器无效");}
         }
-        Elements all(Element root){return css.isEmpty()?new Elements(root):root.select(css);}
+        Elements all(Element root){
+            if(css.isEmpty())return new Elements(root);
+            Elements matches=new Elements();
+            try{
+                Elements selected=root.select(css);
+                if(root.is(css)&&!selected.contains(root))matches.add(root);
+                matches.addAll(selected);
+            }
+            catch(IllegalArgumentException ignored){}
+            return matches;
+        }
+        static boolean safeCss(String s){
+            String allowed=" _#.*+~:,[]=\"'->";
+            for(int i=0;i<s.length();i++){
+                char c=s.charAt(i);
+                if(!Character.isLetterOrDigit(c)&&allowed.indexOf(c)<0)return false;
+            }
+            return true;
+        }
         String value(Element row,boolean href){
-            Element v=css.isEmpty()?row:row.selectFirst(css);
-            return v==null?"":href?v.attr("href").trim():v.text().trim();
+            Element v=row;
+            if(!css.isEmpty()){
+                try{if(!row.is(css))v=row.selectFirst(css);}
+                catch(IllegalArgumentException e){return "";}
+            }
+            if(v==null)return "";
+            String kind=href?"href":extract;
+            if(kind.equals("href")||kind.equals("src"))return v.attr(kind).trim();
+            if(kind.equals("html")||kind.equals("all"))return v.html().trim();
+            if(kind.equals("owntext"))return v.ownText().trim();
+            if(kind.equals("textnodes"))return v.textNodes().stream().map(TextNode::getWholeText).reduce("",String::concat).trim();
+            return v.text().trim();
         }
     }
     static Rule rule(JSONObject obj,String key,String attr)throws Exception{
@@ -101,6 +142,8 @@ final class Source {
         if(name.isEmpty()||name.length()>50||name.matches("(?s).*[\\p{Cc}\\p{Cf}].*"))throw new Invalid("书源名称无效");
         HttpUrl base=url(obj.getString("bookSourceUrl"),null);
         host=base.host();
+        group=obj.optString("bookSourceGroup","").trim();
+        id=Library.sourceId(host,name);
         if(raw.length()>32768||obj.optInt("bookSourceType",0)!=0
             ||!obj.optString("loginUrl","").isEmpty()||!obj.optString("header","").isEmpty()
             ||!obj.optString("jsLib","").isEmpty()||raw.toLowerCase(Locale.ROOT).matches("(?s).*(@js:|<js|javascript:|webview\":true).*"))
@@ -148,7 +191,8 @@ final class Source {
             catch(Invalid e){continue;}
             if(!seen.add(destination))continue;
             String writer=toc||author==null?"":author.value(item,false);
-            out.put(new JSONObject().put("name",label).put("url",destination).put("author",writer.substring(0,Math.min(80,writer.length()))));
+            out.put(new JSONObject().put("name",label).put("url",destination).put("author",writer.substring(0,Math.min(80,writer.length())))
+                .put("sourceId",id).put("sourceName",name).put("sourceHost",host));
             if(out.length()>3000)throw new Invalid("单本目录超过 3000 章");
             if(!toc&&out.length()==50)break;
         }
@@ -164,8 +208,18 @@ final class Source {
             boolean nested=false;
             for(Element parent=node.parent();parent!=null;parent=parent.parent())if(selected.contains(parent)){nested=true;break;}
             if(nested)continue;
-            for(Element block:node.select("p,div,li,blockquote,h1,h2,h3,h4"))block.appendText("\n");
-            for(String p:node.wholeText().split("[\\r\\n]+")){
+            String extracted;
+            if(body.extract.equals("owntext"))extracted=node.ownText();
+            else if(body.extract.equals("textnodes"))extracted=node.textNodes().stream().map(TextNode::getWholeText).reduce("",String::concat);
+            else if(body.extract.equals("html")||body.extract.equals("all")){
+                Element fragment=Jsoup.parseBodyFragment(node.html()).body();
+                for(Element block:fragment.select("p,div,li,blockquote,h1,h2,h3,h4"))block.appendText("\n");
+                extracted=fragment.wholeText();
+            }else{
+                for(Element block:node.select("p,div,li,blockquote,h1,h2,h3,h4"))block.appendText("\n");
+                extracted=node.wholeText();
+            }
+            for(String p:extracted.split("[\\r\\n]+")){
                 p=p.trim();if(!p.isEmpty())out.append(p).append('\n');
                 if(out.length()>160000)throw new Invalid("单章正文超过长度限制");
             }

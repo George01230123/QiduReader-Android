@@ -12,6 +12,7 @@ public class SourceTest {
         Source s=source();
         JSONArray hits=s.rows(s.query("雨停"),false);
         assertEquals("雨停以后",hits.getJSONObject(0).getString("name"));
+        assertEquals(s.id,hits.getJSONObject(0).getString("sourceId"));
         JSONArray chapters=s.rows(hits.getJSONObject(0).getString("url"),true);
         assertEquals(3,chapters.length());
         String body=s.text(chapters.getJSONObject(0).getString("url"));
@@ -39,5 +40,49 @@ public class SourceTest {
         for(String bad:new String[]{"@js:abc","a:matches(.*)","a@href##abc","<js>abc</js>"})
             assertThrows(Source.Invalid.class,()->new Source.Rule(bad,"text"));
         assertThrows(Source.Invalid.class,()->Source.read(new ByteArrayInputStream(new byte[33]),32));
+    }
+
+    @Test public void legadoCssCanMatchTheSelectedElementItself()throws Exception{
+        Source.Rule self=new Source.Rule("class.book@text","text");
+        org.jsoup.nodes.Element card=org.jsoup.Jsoup.parse(
+            "<div class='book'>雨停以后</div>").selectFirst(".book");
+        assertEquals("雨停以后",self.value(card,false));
+
+        Source.Rule href=new Source.Rule("a@href","href");
+        org.jsoup.nodes.Element link=org.jsoup.Jsoup.parse(
+            "<a href='/chapter'>第一章</a>").selectFirst("a");
+        assertEquals("/chapter",href.value(link,true));
+    }
+
+    @Test public void legadoRuleSuffixesExtractTextAndOwnText()throws Exception{
+        org.jsoup.nodes.Element node=org.jsoup.Jsoup.parse(
+            "<div class='book'><span>书名</span><b>作者</b>简介</div>").selectFirst(".book");
+        assertEquals("书名作者简介",new Source.Rule("div.book@text","text").value(node,false));
+        assertEquals("简介",new Source.Rule("div.book@ownText","text").value(node,false));
+        assertEquals("<span>书名</span><b>作者</b>简介",
+            new Source.Rule("div.book@html","text").value(node,false));
+    }
+
+    @Test public void bodyRulesApplyLegadoOwnTextAndHtmlExtraction() throws Exception {
+        String chapter = "https://sample.qidu.invalid/0";
+        Source ownText = new Source(new JSONObject(Demo.json).put("ruleContent",
+            new JSONObject().put("content", "@css:article p@ownText")));
+        String own = ownText.text(chapter);
+        assertTrue(own.contains("小满到站的时候"));
+        assertFalse(own.contains("<p>"));
+
+        Source html = new Source(new JSONObject(Demo.json).put("ruleContent",
+            new JSONObject().put("content", "@css:article p@html")));
+        String extractedHtml = html.text(chapter);
+        assertTrue(extractedHtml.contains("雨停得很快"));
+        assertFalse(extractedHtml.contains("<p>"));
+    }
+
+    @Test public void cssAllIncludesTheMatchedRootElementOnce() throws Exception {
+        org.jsoup.nodes.Element root = org.jsoup.Jsoup.parse("<div class='book'>root <span>child</span></div>")
+            .selectFirst(".book");
+        org.jsoup.select.Elements matches = new Source.Rule(".book", "").all(root);
+        assertEquals(1, matches.size());
+        assertSame(root, matches.get(0));
     }
 }

@@ -25,7 +25,7 @@
 
 ## Full
 
-点书架底部绿色「书源」进入管理。Lite 会尝试打开已安装的 Full，尚未安装时提供下载按钮。两个版本的书架独立。Full 可试读离线示例《雨停以后》。只导入可信且获授权的书源，网站会收到访问及搜索请求。当前仅支持部分简单 CSS 规则，真实书源兼容性有限。详见[使用说明](docs/preview.md)及[示例 JSON](docs/sample-source.json)。
+点书架底部绿色「书源」进入管理。Lite 会尝试打开已安装的 Full，尚未安装时提供下载按钮。两个版本的书架独立。Full 可试读离线示例《雨停以后》。只导入可信且获授权的书源，网站会收到访问及搜索请求。栖读不托管书源，也不代你验证网站授权。Full 支持 Legado JSON 的有限安全子集，包括数组批量导入、HTTPS 地址导入、手动书源仓库、规则 JSON 导出、SQLite 本地保存、同域多书源、基础 CSS 选择器和最多 50 个来源并行搜索。书源总量上限 5000，每次导入上限 2000 条、文件上限 2 MiB。XPath、JSONPath、正则规则、动态页面、脚本、登录和自定义请求头暂不支持。详见[使用说明](docs/preview.md)及[示例 JSON](docs/sample-source.json)。
 
 [Windows 版](https://github.com/George01230123/QiduReader)独立维护。旧调试签名包无法直接覆盖正式版。尚未在 F-Droid 上架。
 

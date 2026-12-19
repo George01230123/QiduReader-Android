@@ -16,11 +16,13 @@ import okhttp3.HttpUrl;
 import io.qidu.Library.Catalog;
 
 public final class FullMain extends Main {
+    static final int SOURCE_FILE_LIMIT=2*1024*1024;
     Library library;
     Catalog currentBook;
     int selected;
     final ExecutorService worker=Executors.newSingleThreadExecutor();
-    int request;
+    volatile int request;
+    volatile TextView runningStatus;
     Future<?> task;
     final Handler updateHandler=new Handler(Looper.getMainLooper());
     boolean updateBusy,autoQueued;
@@ -32,7 +34,7 @@ public final class FullMain extends Main {
         super.onCreate(state);
         if(getIntent().getBooleanExtra("showSources",false))manage();
     }
-    @Override protected void onDestroy(){request++;updateHandler.removeCallbacksAndMessages(null);worker.shutdownNow();super.onDestroy();}
+    @Override protected void onDestroy(){request++;updateHandler.removeCallbacksAndMessages(null);worker.shutdownNow();if(library!=null)library.close();super.onDestroy();}
     @Override protected void onResume(){
         super.onResume();
         if(library==null||autoQueued||!prefs.getBoolean("automaticUpdateCheck",false))return;
@@ -115,11 +117,11 @@ public final class FullMain extends Main {
     TextView sourceStatus;
     void refreshSourceStatus(){
         if(sourceStatus==null)return;
-        List<String> hosts=library.keys("src:");
+        List<Library.SourceEntry> sources=library.sources();
         int enabled=0;
-        for(String host:hosts)if(library.db.getBoolean("enabled:"+host,true))enabled++;
-        sourceStatus.setText(hosts.isEmpty()?"＋ 添加书源或试读示例":
-            enabled==0?"书源全部停用 · 点此管理":"已启用 "+enabled+" / "+hosts.size()+" 个书源 · 管理");
+        for(Library.SourceEntry source:sources)if(source.enabled)enabled++;
+        sourceStatus.setText(sources.isEmpty()?"＋ 添加书源或试读示例":
+            enabled==0?"书源全部停用 · 点此管理":"已启用 "+enabled+" / "+sources.size()+" 个书源 · 管理");
     }
     @Override void sourceCenter(){manage();}
     @Override void extras(LinearLayout parent){
@@ -153,21 +155,21 @@ public final class FullMain extends Main {
     <T>void run(String title,Job<T> work,Done<T> done){
         closePanel();
         LinearLayout l=box(false);l.setPadding(dp(24),dp(20),dp(24),dp(24));
-        l.addView(label(title+"…",17,ink));
+        TextView status=label(title+"…",17,ink);runningStatus=status;l.addView(status);
         int n=++request;
         l.addView(action("取消",()->panel.cancel()));
         showSheet(l,-2);
         Dialog progress=panel;
-        progress.setOnCancelListener(d->{request++;if(task!=null)task.cancel(true);Source.client.dispatcher().cancelAll();});
+        progress.setOnCancelListener(d->{request++;runningStatus=null;if(task!=null)task.cancel(true);Source.client.dispatcher().cancelAll();});
         task=worker.submit(()->{
             try{
                 T result=work.run();
                 runOnUiThread(()->{
                     if(request!=n||panel!=progress||!progress.isShowing())return;
-                    closePanel();try{done.show(result);}catch(Exception e){fail(e);}
+                    runningStatus=null;closePanel();try{done.show(result);}catch(Exception e){fail(e);}
                 });
             }catch(Exception e){
-                runOnUiThread(()->{if(request==n&&panel==progress&&progress.isShowing()){closePanel();fail(e);}});
+                runOnUiThread(()->{if(request==n&&panel==progress&&progress.isShowing()){runningStatus=null;closePanel();fail(e);}});
             }
         });
     }
@@ -197,31 +199,106 @@ public final class FullMain extends Main {
                 .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),71);
         }));
         weight(bar,action("粘贴 / 网址",this::paste));
-        List<String> hosts=library.keys("src:");
-        if(!hosts.contains(Source.DEMO))l.addView(button("试用离线示例《雨停以后》",()->parse(Demo.json)));
-        l.addView(label("只导入可信且获授权的书源。支持简单 CSS 规则，不执行脚本。每个域名保留一份规则。",13,muted));
-        for(String h:hosts){
-            String title=library.str("label:"+h);
-            LinearLayout item=box(true);l.addView(item);
-            Switch toggle=new Switch(this);toggle.setText(title);toggle.setTextColor(ink);
-            toggle.setChecked(library.db.getBoolean("enabled:"+h,true));toggle.setMinHeight(dp(48));
-            toggle.setOnCheckedChangeListener((v,b)->{library.db.edit().putBoolean("enabled:"+h,b).apply();refreshSourceStatus();});
-            weight(item,toggle);
-            item.addView(action("移除",()->new AlertDialog.Builder(this).setTitle("移除 "+title+"？")
-                .setMessage("已缓存的章节可以继续阅读。").setNegativeButton("取消",null)
-                .setPositiveButton("移除",(d,i)->{
-                    library.db.edit().remove("src:"+h).remove("label:"+h).remove("enabled:"+h).apply();manage();
-                }).show()));
-            l.addView(label(h,13,muted));
-        }
-        if(!hosts.isEmpty())l.addView(button("去找书",this::search));
-        displaySheet(l);
+        LinearLayout actions=box(true);l.addView(actions);
+        weight(actions,action("书源仓库",this::repositories));
+        weight(actions,action("导出规则 JSON",this::exportBackup));
+        List<Library.SourceEntry> all=library.sources();
+        String demoId=Library.sourceId(Source.DEMO,"栖读示例 · 离线");
+        boolean hasDemo=false;for(Library.SourceEntry source:all)if(source.id.equals(demoId)){hasDemo=true;break;}
+        if(!hasDemo)l.addView(button("试用离线示例《雨停以后》",()->parse(Demo.json)));
+        l.addView(label("共 "+all.size()+" / "+Library.MAX_SOURCES+" 个 · 使用本地数据库保存。CSS 基础规则可用，脚本规则会被拒绝。",13,muted));
+        EditText filter=entry("搜索书源名称、分组或域名");l.addView(filter);
+        ArrayList<Library.SourceEntry> visible=new ArrayList<>(all);
+        BaseAdapter adapter=new BaseAdapter(){
+            public int getCount(){return visible.size();}
+            public Object getItem(int position){return visible.get(position);}
+            public long getItemId(int position){return position;}
+            public View getView(int position,View old,ViewGroup parent){
+                LinearLayout item=old instanceof LinearLayout?(LinearLayout)old:box(false);
+                if(item.getChildCount()==0){
+                    LinearLayout top=box(true);item.addView(top);
+                    Switch toggle=new Switch(FullMain.this);toggle.setId(1);toggle.setTextColor(ink);toggle.setMinHeight(dp(48));weight(top,toggle);
+                    top.addView(action("移除",()->{}));
+                    item.addView(label("",12,muted));
+                }
+                Library.SourceEntry entry=visible.get(position);
+                LinearLayout top=(LinearLayout)item.getChildAt(0);Switch toggle=(Switch)top.getChildAt(0);TextView remove=(TextView)top.getChildAt(1);
+                toggle.setOnCheckedChangeListener(null);toggle.setText(entry.name);toggle.setChecked(entry.enabled);
+                toggle.setOnCheckedChangeListener((v,enabled)->{library.setSourceEnabled(entry.id,enabled);refreshSourceStatus();});
+                remove.setText("移除");remove.setOnClickListener(v->new AlertDialog.Builder(FullMain.this).setTitle("移除 "+entry.name+"？")
+                    .setMessage("已缓存的章节仍可阅读。只移除这一份书源规则。").setNegativeButton("取消",null)
+                    .setPositiveButton("移除",(d,i)->{library.removeSource(entry.id);manage();}).show());
+                item.setTag(entry.id);
+                ((TextView)item.getChildAt(1)).setText((entry.group.isEmpty()?"未分组":entry.group)+" · "+entry.host);
+                return item;
+            }
+        };
+        ListView sourceList=new ListView(this);sourceList.setDivider(null);sourceList.setAdapter(adapter);
+        l.addView(sourceList,new LinearLayout.LayoutParams(-1,0,1));
+        filter.addTextChangedListener(new TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+            public void onTextChanged(CharSequence s,int start,int before,int count){}
+            public void afterTextChanged(Editable s){
+                String query=s.toString().trim().toLowerCase(Locale.ROOT);visible.clear();
+                for(Library.SourceEntry entry:all)if(query.isEmpty()||entry.name.toLowerCase(Locale.ROOT).contains(query)
+                    ||entry.host.contains(query)||entry.group.toLowerCase(Locale.ROOT).contains(query))visible.add(entry);
+                adapter.notifyDataSetChanged();
+            }
+        });
+        if(!all.isEmpty())l.addView(button("去找书",this::search));
+        l.addView(label("只导入你信任且有权使用的书源。当前不会执行脚本或访问本地文件。",13,muted));
+        showSheet(l,-1);
     }
     @Override protected void onActivityResult(int code,int result,Intent data){
+        if(code==72){
+            if(result!=RESULT_OK||data==null||data.getData()==null)return;
+            run("导出书源",()->{
+                String output=library.exportSources(SOURCE_FILE_LIMIT);
+                try(OutputStream stream=getContentResolver().openOutputStream(data.getData(),"wt")){
+                    if(stream==null)throw new IOException("无法创建备份文件");
+                    stream.write(output.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                }
+                return new JSONArray(output).length();
+            },count->toast("已导出 "+count+" 个书源 JSON"));
+            return;
+        }
         if(code!=71){super.onActivityResult(code,result,data);return;}
         if(result!=RESULT_OK||data==null||data.getData()==null)return;
         if(!"content".equals(data.getData().getScheme())){toast("请选择系统文档");return;}
-        run("检查书源",()->Source.read(getContentResolver().openInputStream(data.getData()),524288),this::parse);
+        run("检查书源",()->Source.read(getContentResolver().openInputStream(data.getData()),SOURCE_FILE_LIMIT),this::parse);
+    }
+    void exportBackup(){
+        Intent save=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+            .setType("application/json").putExtra(Intent.EXTRA_TITLE,"qidu-sources.json");
+        startActivityForResult(save,72);
+    }
+    void repositories(){
+        LinearLayout l=sheet("书源仓库");
+        l.addView(label("保存 HTTPS JSON 仓库地址。更新时会先检查内容，再由你确认导入。",14,ink));
+        EditText address=entry("仓库 JSON 的 HTTPS 地址");l.addView(address);
+        l.addView(button("添加仓库",()->{
+            try{
+                String url=Source.url(address.getText().toString().trim(),null).toString();
+                Set<String> repos=new LinkedHashSet<>(library.db.getStringSet("sourceRepos",Collections.emptySet()));
+                if(repos.contains(url)){toast("这个仓库已添加");return;}
+                if(repos.size()>=20)throw new Source.Invalid("最多保存 20 个仓库地址");
+                repos.add(url);library.db.edit().putStringSet("sourceRepos",repos).apply();repositories();
+            }catch(Exception e){fail(e);}
+        }));
+        TreeSet<String> repos=new TreeSet<>(library.db.getStringSet("sourceRepos",Collections.emptySet()));
+        if(repos.isEmpty())l.addView(label("还没有仓库。你也可以直接导入单个书源文件。",13,muted));
+        for(String url:repos){
+            LinearLayout row=box(true);l.addView(row);
+            weight(row,label(HttpUrl.get(url).host(),14,ink));
+            row.addView(action("更新",()->new AlertDialog.Builder(this).setTitle("读取书源仓库？")
+                .setMessage("将从 "+HttpUrl.get(url).host()+" 下载 JSON。下载内容不会自动执行脚本，也不会自动保存。")
+                .setNegativeButton("取消",null).setPositiveButton("继续",(d,w)->run("读取书源仓库",()->Source.fetch(Source.url(url,null),SOURCE_FILE_LIMIT),this::parse)).show()));
+            row.addView(action("移除",()->{
+                Set<String> next=new LinkedHashSet<>(library.db.getStringSet("sourceRepos",Collections.emptySet()));next.remove(url);
+                library.db.edit().putStringSet("sourceRepos",next).apply();repositories();
+            }));
+        }
+        displaySheet(l);
     }
     void paste(){
         LinearLayout l=sheet("导入书源");EditText input=entry("粘贴 JSON 或 HTTPS 地址");
@@ -233,13 +310,13 @@ public final class FullMain extends Main {
                 HttpUrl u=Source.url(s,null);
                 new AlertDialog.Builder(this).setTitle("从 "+u.host()+" 获取规则？")
                     .setMessage("仅下载这一次，不自动订阅。").setNegativeButton("取消",null)
-                    .setPositiveButton("继续",(d,i)->run("下载规则",()->Source.fetch(u,524288),this::parse)).show();
+                    .setPositiveButton("继续",(d,i)->run("下载规则",()->Source.fetch(u,SOURCE_FILE_LIMIT),this::parse)).show();
             }catch(Exception e){fail(e);}
         }));displaySheet(l);
     }
     void parse(String json){
         run("校验规则",()->{
-            if(json.length()>524288)throw new Source.Invalid("书源文件超过限制");
+            if(json.getBytes(java.nio.charset.StandardCharsets.UTF_8).length>SOURCE_FILE_LIMIT)throw new Source.Invalid("书源文件超过 2 MiB 限制");
             int depth=0;boolean quoted=false;
             for(int i=0;i<json.length();i++){
                 char ch=json.charAt(i);
@@ -247,103 +324,108 @@ public final class FullMain extends Main {
                 if(ch=='"')quoted=!quoted;
                 if(!quoted&&(ch=='{'||ch=='[')&&++depth>20)throw new Source.Invalid("JSON 嵌套过深");
                 if(!quoted&&(ch=='}'||ch==']')&&--depth<0)throw new Source.Invalid("JSON 格式错误");
-                if(!quoted&&(ch=='\''||ch=='/'||ch=='#'))throw new Source.Invalid("请使用标准 JSON 格式");
+                if(!quoted&&ch=='\'')throw new Source.Invalid("请使用标准 JSON 格式");
             }
             if(depth!=0||quoted)throw new Source.Invalid("JSON 不完整");
             JSONArray a=json.trim().startsWith("[")?new JSONArray(json):new JSONArray().put(new JSONObject(json));
-            if(a.length()==0||a.length()>50)throw new Source.Invalid("一次可导入 1 至 50 个书源");
+            if(a.length()==0||a.length()>2000)throw new Source.Invalid("一次最多导入 2000 个书源");
             Map<String,Source> good=new LinkedHashMap<>();String reason="";
             for(int i=0;i<a.length();i++){
-                try{Source s=new Source(a.getJSONObject(i));good.put(s.host,s);}
+                try{Source s=new Source(a.getJSONObject(i));good.put(s.id,s);}
                 catch(Exception e){if(reason.isEmpty())reason=e instanceof Source.Invalid?e.getMessage():"缺少必需字段";}
             }
             if(good.isEmpty())throw new Source.Invalid(reason);
-            int total=library.keys("src:").size();
+            long total=library.sourceCount();
             StringBuilder msg=new StringBuilder("启用后，搜索词和阅读请求会发送至所选网站。\n");
             for(Source s:good.values()){
-                boolean exists=!library.str("src:"+s.host).isEmpty();
+                boolean exists=library.sourceEntry(s.id)!=null;
                 if(!exists)total++;
-                msg.append("\n").append(s.name).append(exists?"（替换）":"").append("\n").append(s.host).append("\n");
+                msg.append("\n").append(s.name).append(exists?"（更新）":"").append("\n").append(s.group.isEmpty()?"未分组":s.group)
+                    .append(" · ").append(s.host).append("\n");
             }
-            if(total>50)throw new Source.Invalid("最多保存 50 个书源");
+            if(total>Library.MAX_SOURCES)throw new Source.Invalid("最多保存 "+Library.MAX_SOURCES+" 个书源");
             if(good.size()<a.length())msg.append("\n跳过重复或不支持的规则 ").append(a.length()-good.size()).append(" 条 ").append(reason);
             return (Runnable)()->new AlertDialog.Builder(this).setTitle("导入 "+good.size()+" 个书源？")
                 .setMessage(msg).setNegativeButton("取消",null).setPositiveButton("导入",(d,i)->{
-                    SharedPreferences.Editor ed=library.db.edit();
-                    for(Source s:good.values())ed.putString("src:"+s.host,s.raw).putString("label:"+s.host,s.name)
-                        .putBoolean("enabled:"+s.host,true);
-                    ed.apply();manage();
+                    run("保存书源",()->{library.saveSources(good.values(),true);return good.size();},count->{toast("已保存 "+count+" 个书源");manage();});
                 }).show();
         },Runnable::run);
     }
     String lastQuery="";
     void search(){
-        List<String> hosts=library.keys("src:");
-        hosts.removeIf(h->!library.db.getBoolean("enabled:"+h,true));
-        if(hosts.isEmpty()){manage();toast("请先添加或启用书源");return;}
+        ArrayList<Library.SourceEntry> enabled=new ArrayList<>();
+        for(Library.SourceEntry entry:library.sources())if(entry.enabled)enabled.add(entry);
+        if(enabled.isEmpty()){manage();toast("请先添加或启用书源");return;}
         LinearLayout l=sheet("找书");
         EditText query=entry("书名或作者");l.addView(query);
-        RadioGroup choices=new RadioGroup(this);
-        l.addView(label("关键词只会发给选中的书源",13,muted));
-        String preferred=library.str("preferred");
-        for(String h:hosts){
-            RadioButton item=new RadioButton(this);item.setId(View.generateViewId());
-            item.setText(library.str("label:"+h)+"\n"+h);item.setTextColor(ink);item.setTag(h);
-            item.setMinHeight(dp(56));choices.addView(item);if(h.equals(preferred))choices.check(item.getId());
-        }
-        if(choices.getCheckedRadioButtonId()==-1)choices.check(choices.getChildAt(0).getId());
-        if(hosts.size()==1&&hosts.get(0).equals(Source.DEMO)&&lastQuery.isEmpty())query.setText("雨停");
+        l.addView(label("选择单个来源，或同时搜索全部已启用来源。",13,muted));
+        ArrayList<String> ids=new ArrayList<>(),labels=new ArrayList<>();
+        for(Library.SourceEntry source:enabled){ids.add(source.id);labels.add(source.name+" · "+source.host);}
+        labels.add("同时搜索全部已启用来源（"+enabled.size()+"）");
+        Spinner choices=new Spinner(this);
+        ArrayAdapter<String> sourceAdapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,labels);
+        sourceAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);choices.setAdapter(sourceAdapter);
+        String preferred=library.str("preferredSource");int preferredIndex=ids.indexOf(preferred);
+        choices.setSelection(preferredIndex<0?0:preferredIndex);
+        if(enabled.size()==1&&enabled.get(0).host.equals(Source.DEMO)&&lastQuery.isEmpty())query.setText("雨停");
         else query.setText(lastQuery);
-        if(hosts.size()>1&&hosts.size()<=5){
-            RadioButton all=new RadioButton(this);all.setId(View.generateViewId());
-            all.setText("同时查以上 "+hosts.size()+" 个书源");all.setTextColor(ink);all.setTag("*");
-            all.setMinHeight(dp(52));choices.addView(all);
-        }
         Runnable go=()->{
             String key=query.getText().toString().trim();
             if(key.isEmpty()||key.length()>80){toast("请输入 1 至 80 个字");return;}
-            String host=(String)choices.findViewById(choices.getCheckedRadioButtonId()).getTag();
+            int selected=choices.getSelectedItemPosition();
             lastQuery=key;
-            if(host.equals("*")){
-                new AlertDialog.Builder(this).setTitle("向以下来源发送本次搜索词？")
-                    .setMessage(String.join("\n",hosts)).setNegativeButton("取消",null)
-                    .setPositiveButton("搜索",(d,i)->aggregate(hosts,key)).show();
+            if(selected==ids.size()){
+                new AlertDialog.Builder(this).setTitle("同时搜索全部已启用来源？")
+                    .setMessage("本次关键词会发送给 "+ids.size()+" 个书源网站。搜索最多并发 3 个请求，可随时取消。")
+                    .setNegativeButton("取消",null).setPositiveButton("搜索",(d,i)->aggregate(ids,key)).show();
                 return;
             }
-            library.db.edit().putString("preferred",host).apply();
-            run("搜索 "+host,()->{Source s=library.source(host);return s.rows(s.query(key),false);},
-                hits->results(host,hits));
+            String sourceId=ids.get(selected);Library.SourceEntry source=enabled.get(selected);
+            library.db.edit().putString("preferredSource",sourceId).apply();
+            run("搜索 "+source.name,()->{Source s=library.source(sourceId);return s.rows(s.query(key),false);},
+                hits->results(sourceId,hits));
         };
         query.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
         query.setOnEditorActionListener((v,i,e)->{if(i==3){go.run();return true;}return false;});
         l.addView(choices);l.addView(button("搜索",go));l.addView(action("管理书源",this::manage));displaySheet(l);
     }
-    void aggregate(List<String> hosts,String key){
-        run("搜索 "+hosts.size()+" 个书源",()->{
+    void aggregate(List<String> sourceIds,String key){
+        if(sourceIds.size()>50){toast("单次多源搜索最多 50 个来源。请先停用部分书源，或逐个搜索");return;}
+        run("搜索 "+sourceIds.size()+" 个书源",()->{
+            final int taskId=request;final TextView status=runningStatus;
             ExecutorService pool=Executors.newFixedThreadPool(3);
-            Map<String,Future<JSONArray>> jobs=new LinkedHashMap<>();
+            CompletionService<Map.Entry<String,JSONArray>> completed=new ExecutorCompletionService<>(pool);
             Map<String,JSONArray> found=new LinkedHashMap<>();
             try{
-                for(String host:hosts)jobs.put(host,pool.submit(()->{
-                    Source s=library.source(host);return s.rows(s.query(key),false);
-                }));
-                for(String host:hosts){
-                    try{found.put(host,jobs.get(host).get());}
-                    catch(ExecutionException e){found.put(host,new JSONArray());}
+                for(String sourceId:sourceIds)completed.submit(()->{
+                    try{Source s=library.source(sourceId);return new AbstractMap.SimpleImmutableEntry<>(sourceId,s.rows(s.query(key),false));}
+                    catch(Exception e){return new AbstractMap.SimpleImmutableEntry<>(sourceId,new JSONArray());}
+                });
+                int done=0,hits=0;ArrayList<String> finishedNames=new ArrayList<>();
+                while(done<sourceIds.size()){
+                    Map.Entry<String,JSONArray> result=completed.take().get();
+                    found.put(result.getKey(),result.getValue());done++;hits+=result.getValue().length();
+                    Library.SourceEntry source=library.sourceEntry(result.getKey());
+                    finishedNames.add(source==null?result.getKey():source.name);
+                    final String progress="已完成 "+done+" / "+sourceIds.size()+" 个来源，找到 "+hits+" 条候选结果\n"+String.join("、",finishedNames);
+                    runOnUiThread(()->{if(request==taskId&&runningStatus==status&&status!=null)status.setText(progress);});
                 }
                 return found;
             }finally{pool.shutdownNow();}
         },this::grouped);
     }
-    void results(String host,JSONArray hits){grouped(Collections.singletonMap(host,hits));}
+    void results(String sourceId,JSONArray hits){grouped(Collections.singletonMap(sourceId,hits));}
     void grouped(Map<String,JSONArray> found){
         Map<String,List<JSONObject>> groups=new LinkedHashMap<>();
         ArrayList<String> empty=new ArrayList<>();
         for(Map.Entry<String,JSONArray> e:found.entrySet()){
-            JSONArray hits=e.getValue();if(hits.length()==0)empty.add(e.getKey());
+            JSONArray hits=e.getValue();if(hits.length()==0){
+                Library.SourceEntry source=library.sourceEntry(e.getKey());empty.add(source==null?e.getKey():source.name);
+            }
             for(int i=0;i<hits.length();i++){
                 JSONObject hit=hits.optJSONObject(i);
-                String key=hit.optString("name")+"\n"+hit.optString("author");
+                String key=hit.optString("name").trim().replaceAll("\\s+"," ").toLowerCase(Locale.ROOT)
+                    +"\n"+hit.optString("author").trim().replaceAll("\\s+"," ").toLowerCase(Locale.ROOT);
                 groups.computeIfAbsent(key,k->new ArrayList<>()).add(hit);
             }
         }
@@ -364,11 +446,14 @@ public final class FullMain extends Main {
     }
     String domain(JSONObject hit){return HttpUrl.get(hit.optString("url")).host();}
     void details(JSONObject hit){
-        String title=hit.optString("name"),url=hit.optString("url");
+        String title=hit.optString("name"),url=hit.optString("url"),sourceId=hit.optString("sourceId");
         run("读取目录",()->{
-            String key=Library.key(url);
-            if(!library.str("title:"+key).isEmpty())return library.load(key);
-            return new Catalog(title,url,library.source(domain(hit)).rows(url,true));
+            Library.Catalog cached=library.findCatalog(url,sourceId);
+            if(cached!=null)return cached;
+            Source source=library.source(sourceId.isEmpty()?domain(hit):sourceId);
+            cached=library.findCatalog(url,source.id);
+            if(cached!=null)return cached;
+            return new Catalog(title,url,source.rows(url,true),source.id);
         },this::catalog);
     }
     void books(){
@@ -394,7 +479,8 @@ public final class FullMain extends Main {
     void loadCatalog(String bid){run("读取目录",()->library.load(bid),this::catalog);}
     void refresh(Catalog c){
         run("检查新章节",()->{
-            Catalog fresh=new Catalog(c.title,c.url,library.source(c.host).rows(c.url,true));
+            Source source=library.sourceForCatalog(c);
+            Catalog fresh=new Catalog(c.title,c.url,source.rows(c.url,true),source.id,c.id);
             String previous=library.str("last:"+c.id);
             if(!previous.isEmpty()&&!fresh.ids.contains(previous))throw new Source.Invalid("原章节链接已变化，保留旧目录");
             if(!previous.isEmpty())library.store(fresh);
