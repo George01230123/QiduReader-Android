@@ -5,9 +5,25 @@ import static org.junit.Assert.*;
 import org.json.*;
 import java.net.*;
 import java.io.*;
+import okhttp3.Call;
+import okhttp3.OkHttpClient;
+import okhttp3.Request;
 
 public class SourceTest {
     Source source() throws Exception{return new Source(new JSONObject(Demo.json));}
+    @Test public void cancellingOneRequestGroupLeavesUnrelatedCallsAlone() throws Exception {
+        OkHttpClient client=new OkHttpClient();
+        Call scoped=client.newCall(new Request.Builder().url("https://example.org/a").build());
+        Call unrelated=client.newCall(new Request.Builder().url("https://example.org/b").build());
+        Class<?> type;
+        try{type=Class.forName("io.qidu.Source$CallGroup");}
+        catch(ClassNotFoundException missing){fail("request-scoped cancellation group is missing");return;}
+        Object group=type.getDeclaredConstructor().newInstance();
+        type.getDeclaredMethod("add",Call.class).invoke(group,scoped);
+        type.getDeclaredMethod("cancel").invoke(group);
+        assertTrue(scoped.isCanceled());
+        assertFalse(unrelated.isCanceled());
+    }
     @Test public void searchToChapter()throws Exception{
         Source s=source();
         JSONArray hits=s.rows(s.query("雨停"),false);

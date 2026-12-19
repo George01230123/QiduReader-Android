@@ -19,7 +19,10 @@ final class Library implements AutoCloseable {
     final SourceDatabase sourceHelper;
     final SQLiteDatabase sourceDb;
     static final int MAX_SOURCES=5000;
+    static final int MAX_DOWNLOAD_BATCH=50;
+    static final int MAX_DOWNLOAD_TASKS=5000;
     static final int LIMIT=64*1024*1024;
+    static final String DOWNLOAD_QUEUED="queued",DOWNLOAD_RUNNING="running",DOWNLOAD_PAUSED="paused",DOWNLOAD_FAILED="failed",DOWNLOAD_COMPLETED="completed";
     Library(Context context){
         root=new File(context.getFilesDir(),"online");
         root.mkdirs();
@@ -28,17 +31,28 @@ final class Library implements AutoCloseable {
         sourceDb=sourceHelper.getWritableDatabase();
         migrateLegacySources();
     }
-    @Override public void close(){sourceHelper.close();}
+    @Override public synchronized void close(){sourceHelper.close();}
     static final class SourceDatabase extends SQLiteOpenHelper {
-        SourceDatabase(Context context){super(context,"source_registry.db",null,1);}
+        SourceDatabase(Context context){super(context,"source_registry.db",null,3);}
         @Override public void onCreate(SQLiteDatabase database){
             database.execSQL("CREATE TABLE sources (id TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL, host TEXT NOT NULL, group_name TEXT NOT NULL, raw TEXT NOT NULL, enabled INTEGER NOT NULL, updated INTEGER NOT NULL)");
             database.execSQL("CREATE INDEX sources_host ON sources(host)");
             database.execSQL("CREATE INDEX sources_name ON sources(name)");
             database.execSQL("CREATE TABLE migration_meta (name TEXT PRIMARY KEY NOT NULL, value INTEGER NOT NULL)");
+            createSourceStats(database);
+            createDownloadTasks(database);
         }
         @Override public void onUpgrade(SQLiteDatabase database,int oldVersion,int newVersion){
             database.execSQL("CREATE TABLE IF NOT EXISTS migration_meta (name TEXT PRIMARY KEY NOT NULL, value INTEGER NOT NULL)");
+            if(oldVersion<2)createSourceStats(database);
+            if(oldVersion<3)createDownloadTasks(database);
+        }
+        static void createSourceStats(SQLiteDatabase database){
+            database.execSQL("CREATE TABLE source_stats (source_id TEXT PRIMARY KEY NOT NULL, requests INTEGER NOT NULL, successes INTEGER NOT NULL, failures INTEGER NOT NULL, total_latency_ms INTEGER NOT NULL, last_latency_ms INTEGER NOT NULL, last_success INTEGER NOT NULL, updated INTEGER NOT NULL)");
+        }
+        static void createDownloadTasks(SQLiteDatabase database){
+            database.execSQL("CREATE TABLE chapter_downloads (chapter_id TEXT PRIMARY KEY NOT NULL, catalog_id TEXT NOT NULL, book_title TEXT NOT NULL, chapter_title TEXT NOT NULL, state TEXT NOT NULL, attempts INTEGER NOT NULL, error TEXT NOT NULL, created INTEGER NOT NULL, updated INTEGER NOT NULL)");
+            database.execSQL("CREATE INDEX chapter_downloads_state_created ON chapter_downloads(state,created)");
         }
     }
     static final class SourceEntry {
@@ -47,6 +61,26 @@ final class Library implements AutoCloseable {
         final long updated;
         SourceEntry(String id,String name,String host,String group,boolean enabled,long updated){
             this.id=id;this.name=name;this.host=host;this.group=group;this.enabled=enabled;this.updated=updated;
+        }
+    }
+    static final class SourceStats {
+        final long requests,successes,failures,averageLatencyMs,lastLatencyMs,updated;
+        final boolean lastSuccess;
+        SourceStats(long requests,long successes,long failures,long averageLatencyMs,long lastLatencyMs,boolean lastSuccess,long updated){
+            this.requests=requests;this.successes=successes;this.failures=failures;
+            this.averageLatencyMs=averageLatencyMs;this.lastLatencyMs=lastLatencyMs;
+            this.lastSuccess=lastSuccess;this.updated=updated;
+        }
+        int successPercent(){return requests==0?0:(int)Math.round(successes*100.0/requests);}
+        String summary(){return "累计网页请求 "+requests+" 次 · 获取成功率 "+successPercent()+"% · 平均耗时 "+averageLatencyMs+" ms · 最近 "+lastLatencyMs+" ms";}
+    }
+    static final class DownloadTask {
+        final String id,catalogId,bookTitle,chapterTitle,state,error;
+        final int attempts;
+        final long created,updated;
+        DownloadTask(String id,String catalogId,String bookTitle,String chapterTitle,String state,int attempts,String error,long created,long updated){
+            this.id=id;this.catalogId=catalogId;this.bookTitle=bookTitle;this.chapterTitle=chapterTitle;
+            this.state=state;this.attempts=attempts;this.error=error;this.created=created;this.updated=updated;
         }
     }
     void migrateLegacySources(){
@@ -134,7 +168,9 @@ final class Library implements AutoCloseable {
         String raw=entry==null?db.getString("src:"+id,""):sourceRaw(entry.id);
         if(raw.isEmpty())throw new Source.Invalid("书源已移除，已缓存章节仍可阅读");
         if(entry!=null&&!entry.enabled)throw new Source.Invalid("书源已停用，已缓存章节仍可阅读");
-        return new Source(new JSONObject(raw));
+        Source source=new Source(new JSONObject(raw));
+        source.setRequestObserver((latencyMs,success)->recordSourceRequest(source.id,latencyMs,success));
+        return source;
     }
     synchronized void saveSource(Source source,boolean enabled)throws Source.Invalid{
         saveSources(Collections.singletonList(source),enabled);
@@ -152,6 +188,7 @@ final class Library implements AutoCloseable {
         try{
             long now=System.currentTimeMillis();
             for(Source source:unique.values()){
+                if(existing.contains(source.id)&&!sourceRaw(source.id).equals(source.raw))sourceDb.delete("source_stats","source_id=?",new String[]{source.id});
                 ContentValues row=new ContentValues();row.put("id",source.id);row.put("name",source.name);row.put("host",source.host);
                 row.put("group_name",source.group);row.put("raw",source.raw);row.put("enabled",enabled?1:0);row.put("updated",now);
                 sourceDb.insertWithOnConflict("sources",null,row,SQLiteDatabase.CONFLICT_REPLACE);
@@ -163,8 +200,125 @@ final class Library implements AutoCloseable {
         ContentValues values=new ContentValues();values.put("enabled",enabled?1:0);values.put("updated",System.currentTimeMillis());
         sourceDb.update("sources",values,"id=?",new String[]{id});
     }
-    void removeSource(String id){sourceDb.delete("sources","id=?",new String[]{id});}
+    synchronized void removeSource(String id){
+        sourceDb.beginTransaction();
+        try{
+            sourceDb.delete("source_stats","source_id=?",new String[]{id});
+            sourceDb.delete("sources","id=?",new String[]{id});
+            sourceDb.setTransactionSuccessful();
+        }finally{sourceDb.endTransaction();}
+    }
     long sourceCount(){return DatabaseUtils.longForQuery(sourceDb,"SELECT COUNT(*) FROM sources",null);}
+    synchronized void recordSourceRequest(String id,long latencyMs,boolean success){
+        if(id==null||id.isEmpty())return;
+        long latency=Math.max(0,latencyMs);
+        sourceDb.beginTransaction();
+        try{
+            try(Cursor source=sourceDb.query("sources",new String[]{"id"},"id=?",new String[]{id},null,null,null,"1")){
+                if(!source.moveToFirst())return;
+            }
+            long requests=0,successes=0,failures=0,totalLatency=0;
+            try(Cursor stats=sourceDb.query("source_stats",new String[]{"requests","successes","failures","total_latency_ms"},"source_id=?",new String[]{id},null,null,null,"1")){
+                if(stats.moveToFirst()){
+                    requests=stats.getLong(0);successes=stats.getLong(1);failures=stats.getLong(2);totalLatency=stats.getLong(3);
+                }
+            }
+            requests=increment(requests);
+            if(success)successes=increment(successes);else failures=increment(failures);
+            totalLatency=latency>Long.MAX_VALUE-totalLatency?Long.MAX_VALUE:totalLatency+latency;
+            ContentValues values=new ContentValues();values.put("source_id",id);values.put("requests",requests);
+            values.put("successes",successes);values.put("failures",failures);values.put("total_latency_ms",totalLatency);
+            values.put("last_latency_ms",latency);values.put("last_success",success?1:0);values.put("updated",System.currentTimeMillis());
+            sourceDb.insertWithOnConflict("source_stats",null,values,SQLiteDatabase.CONFLICT_REPLACE);
+            sourceDb.setTransactionSuccessful();
+        }finally{sourceDb.endTransaction();}
+    }
+    static long increment(long value){return value==Long.MAX_VALUE?value:value+1;}
+    SourceStats sourceStats(String id){
+        try(Cursor rows=sourceDb.query("source_stats",new String[]{"requests","successes","failures","total_latency_ms","last_latency_ms","last_success","updated"},"source_id=?",new String[]{id},null,null,null,"1")){
+            if(!rows.moveToFirst())return null;
+            long requests=rows.getLong(0),total=rows.getLong(3);
+            return new SourceStats(requests,rows.getLong(1),rows.getLong(2),requests==0?0:total/requests,rows.getLong(4),rows.getInt(5)!=0,rows.getLong(6));
+        }
+    }
+    Map<String,SourceStats> sourceStats(){
+        LinkedHashMap<String,SourceStats> out=new LinkedHashMap<>();
+        try(Cursor rows=sourceDb.query("source_stats",new String[]{"source_id","requests","successes","failures","total_latency_ms","last_latency_ms","last_success","updated"},null,null,null,null,null)){
+            while(rows.moveToNext()){
+                long requests=rows.getLong(1),total=rows.getLong(4);
+                out.put(rows.getString(0),new SourceStats(requests,rows.getLong(2),rows.getLong(3),requests==0?0:total/requests,rows.getLong(5),rows.getInt(6)!=0,rows.getLong(7)));
+            }
+        }
+        return out;
+    }
+    synchronized int enqueueDownloads(Catalog catalog,Collection<Integer> indices)throws Exception{
+        LinkedHashSet<Integer> selected=new LinkedHashSet<>();
+        if(indices!=null)for(Integer index:indices)if(index!=null&&index>=0&&index<catalog.ids.size())selected.add(index);
+        if(selected.size()>MAX_DOWNLOAD_BATCH)throw new Source.Invalid("单次最多加入 "+MAX_DOWNLOAD_BATCH+" 个章节");
+        if(selected.isEmpty())return 0;
+        if(str("title:"+catalog.id).isEmpty())store(catalog);
+        long count=DatabaseUtils.longForQuery(sourceDb,"SELECT COUNT(*) FROM chapter_downloads",null);
+        int added=0;long now=System.currentTimeMillis();sourceDb.beginTransaction();
+        try{
+            for(int index:selected){
+                String id=catalog.ids.get(index);if(cached(id))continue;
+                try(Cursor existing=sourceDb.query("chapter_downloads",new String[]{"chapter_id"},"chapter_id=?",new String[]{id},null,null,null,"1")){
+                    if(existing.moveToFirst())continue;
+                }
+                if(count+added>=MAX_DOWNLOAD_TASKS)throw new Source.Invalid("下载历史已达到 "+MAX_DOWNLOAD_TASKS+" 条，请先清理已完成任务");
+                ContentValues row=new ContentValues();row.put("chapter_id",id);row.put("catalog_id",catalog.id);
+                row.put("book_title",catalog.title);row.put("chapter_title",catalog.name(index));row.put("state",DOWNLOAD_QUEUED);
+                row.put("attempts",0);row.put("error","");row.put("created",now);row.put("updated",now);
+                sourceDb.insertOrThrow("chapter_downloads",null,row);added++;
+            }
+            sourceDb.setTransactionSuccessful();
+        }finally{sourceDb.endTransaction();}
+        return added;
+    }
+    synchronized List<DownloadTask> downloadTasks(){
+        ArrayList<DownloadTask> out=new ArrayList<>();
+        try(Cursor rows=sourceDb.query("chapter_downloads",new String[]{"chapter_id","catalog_id","book_title","chapter_title","state","attempts","error","created","updated"},null,null,null,null,"CASE state WHEN 'running' THEN 0 WHEN 'queued' THEN 1 WHEN 'paused' THEN 2 WHEN 'failed' THEN 3 ELSE 4 END, created")){
+            while(rows.moveToNext())out.add(new DownloadTask(rows.getString(0),rows.getString(1),rows.getString(2),rows.getString(3),rows.getString(4),rows.getInt(5),rows.getString(6),rows.getLong(7),rows.getLong(8)));
+        }
+        return out;
+    }
+    synchronized DownloadTask nextDownloadTask(){
+        sourceDb.beginTransaction();
+        try(Cursor rows=sourceDb.query("chapter_downloads",new String[]{"chapter_id","catalog_id","book_title","chapter_title","attempts","created"},"state=?",new String[]{DOWNLOAD_QUEUED},null,null,"created","1")){
+            if(!rows.moveToFirst())return null;
+            String id=rows.getString(0),catalog=rows.getString(1),book=rows.getString(2),chapter=rows.getString(3);
+            int attempts=rows.getInt(4)+1;long created=rows.getLong(5),now=System.currentTimeMillis();
+            ContentValues update=new ContentValues();update.put("state",DOWNLOAD_RUNNING);update.put("attempts",attempts);update.put("error","");update.put("updated",now);
+            sourceDb.update("chapter_downloads",update,"chapter_id=? AND state=?",new String[]{id,DOWNLOAD_QUEUED});
+            sourceDb.setTransactionSuccessful();
+            return new DownloadTask(id,catalog,book,chapter,DOWNLOAD_RUNNING,attempts,"",created,now);
+        }finally{sourceDb.endTransaction();}
+    }
+    synchronized void completeDownload(String id){setDownloadState(id,DOWNLOAD_COMPLETED,"");}
+    synchronized void failDownload(String id,String error){setDownloadState(id,DOWNLOAD_FAILED,error);}
+    synchronized void pauseDownload(String id){setDownloadState(id,DOWNLOAD_PAUSED,"");}
+    synchronized void setDownloadState(String id,String state,String error){
+        ContentValues values=new ContentValues();values.put("state",state);values.put("error",error==null?"":error.substring(0,Math.min(240,error.length())));values.put("updated",System.currentTimeMillis());
+        sourceDb.update("chapter_downloads",values,"chapter_id=?",new String[]{id});
+    }
+    synchronized void pauseQueuedDownloads(){setAllDownloadState(DOWNLOAD_QUEUED,DOWNLOAD_PAUSED,"",false);}
+    synchronized void resumePausedDownloads(){setAllDownloadState(DOWNLOAD_PAUSED,DOWNLOAD_QUEUED,"",false);}
+    synchronized void retryFailedDownloads(){setAllDownloadState(DOWNLOAD_FAILED,DOWNLOAD_QUEUED,"",false);}
+    synchronized void recoverDownloadTasks(){
+        for(DownloadTask task:downloadTasks()){
+            if(cached(task.id)&&!DOWNLOAD_COMPLETED.equals(task.state))completeDownload(task.id);
+            else if(DOWNLOAD_RUNNING.equals(task.state)){
+                ContentValues values=new ContentValues();values.put("state",DOWNLOAD_PAUSED);values.put("error","应用关闭时任务中断，可继续下载");values.put("updated",System.currentTimeMillis());
+                sourceDb.update("chapter_downloads",values,"chapter_id=?",new String[]{task.id});
+            }
+        }
+    }
+    synchronized boolean hasQueuedDownloads(){return DatabaseUtils.longForQuery(sourceDb,"SELECT COUNT(*) FROM chapter_downloads WHERE state='queued'",null)>0;}
+    synchronized void clearCompletedDownloads(){sourceDb.delete("chapter_downloads","state=?",new String[]{DOWNLOAD_COMPLETED});}
+    synchronized void setAllDownloadState(String from,String to,String error,boolean resetAttempts){
+        ContentValues values=new ContentValues();values.put("state",to);values.put("error",error);values.put("updated",System.currentTimeMillis());if(resetAttempts)values.put("attempts",0);
+        sourceDb.update("chapter_downloads",values,"state=?",new String[]{from});
+    }
     String exportSources(int maxBytes)throws Exception{
         StringBuilder json=new StringBuilder("[");int bytes=1,count=0;
         try(Cursor rows=sourceDb.query("sources",new String[]{"raw"},null,null,null,null,"name COLLATE NOCASE, id")){
@@ -246,6 +400,7 @@ final class Library implements AutoCloseable {
         f.delete();
     }
     synchronized void remove(String id,SharedPreferences reader){
+        sourceDb.delete("chapter_downloads","catalog_id=?",new String[]{id});
         File[] files=root.listFiles(f->f.getName().startsWith(id));
         if(files!=null)for(File f:files)delete(f);
         SharedPreferences.Editor ed=reader.edit();
@@ -253,13 +408,16 @@ final class Library implements AutoCloseable {
         ed.apply();
         db.edit().remove("title:"+id).remove("host:"+id).remove("time:"+id).remove("last:"+id).apply();
     }
-    String prepare(Catalog c,int index)throws Exception{
+    String prepare(Catalog c,int index)throws Exception{return prepare(c,index,null);}
+    String prepareForDownload(Catalog c,int index,String taskId)throws Exception{return prepare(c,index,taskId);}
+    String prepare(Catalog c,int index,String requiredTask)throws Exception{
         String k=c.ids.get(index);
         if(!cached(k)){
             String url=c.rows.getJSONObject(index).getString("url");
             String text=sourceForCatalog(c).text(url);
             synchronized(this){
                 if(Thread.currentThread().isInterrupted())throw new InterruptedIOException();
+                if(requiredTask!=null&&!downloadTaskActive(requiredTask))throw new InterruptedIOException("小说已移除，取消章节下载");
                 if(!cached(k)){
                     File tmp=new File(root,"tmp"+UUID.randomUUID());
                     if(!tmp.mkdir())throw new IOException();
@@ -276,5 +434,10 @@ final class Library implements AutoCloseable {
             }
         }
         return k;
+    }
+    boolean downloadTaskActive(String id){
+        try(Cursor rows=sourceDb.query("chapter_downloads",new String[]{"state"},"chapter_id=?",new String[]{id},null,null,null,"1")){
+            return rows.moveToFirst()&&DOWNLOAD_RUNNING.equals(rows.getString(0));
+        }
     }
 }

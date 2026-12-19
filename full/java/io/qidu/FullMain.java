@@ -18,23 +18,29 @@ import io.qidu.Library.Catalog;
 public final class FullMain extends Main {
     static final int SOURCE_FILE_LIMIT=2*1024*1024;
     Library library;
+    DownloadQueue downloadQueue;
     Catalog currentBook;
     int selected;
     final ExecutorService worker=Executors.newSingleThreadExecutor();
     volatile int request;
     volatile TextView runningStatus;
+    final Set<Source.CallGroup> activeCallGroups=ConcurrentHashMap.newKeySet();
     Future<?> task;
     final Handler updateHandler=new Handler(Looper.getMainLooper());
     boolean updateBusy,autoQueued;
+    ArrayList<Library.DownloadTask> downloadItems;
+    BaseAdapter downloadAdapter;
+    TextView downloadStatus;
     interface Job<T>{T run()throws Exception;}
     interface Done<T>{void show(T t)throws Exception;}
 
     @Override public void onCreate(Bundle state){
         library=new Library(this);
+        downloadQueue=new DownloadQueue(library,this::refreshDownloadManager);
         super.onCreate(state);
         if(getIntent().getBooleanExtra("showSources",false))manage();
     }
-    @Override protected void onDestroy(){request++;updateHandler.removeCallbacksAndMessages(null);worker.shutdownNow();if(library!=null)library.close();super.onDestroy();}
+    @Override protected void onDestroy(){request++;updateHandler.removeCallbacksAndMessages(null);worker.shutdownNow();for(Source.CallGroup calls:activeCallGroups)calls.cancel();activeCallGroups.clear();if(downloadQueue!=null)downloadQueue.close(library==null?null:library::close);else if(library!=null)library.close();super.onDestroy();}
     @Override protected void onResume(){
         super.onResume();
         if(library==null||autoQueued||!prefs.getBoolean("automaticUpdateCheck",false))return;
@@ -73,14 +79,18 @@ public final class FullMain extends Main {
             if(panel!=null)panel.setOnDismissListener(d->{if(panel==d)panel=null;updateBusy=false;});
             return;
         }
+        Source.CallGroup calls=new Source.CallGroup();activeCallGroups.add(calls);
         worker.execute(()->{
-            UpdateInfo update=null;Exception failure=null;
-            try{update=fetchUpdate();}catch(Exception e){failure=e;}
-            UpdateInfo found=update;boolean failed=failure!=null;
-            runOnUiThread(()->{
-                updateBusy=false;
-                if(!failed&&found!=null&&hasWindowFocus()&&!busy&&book==null&&!isFinishing()&&!isDestroyed()&&prefs.getBoolean("automaticUpdateCheck",false))showUpdate(found,false);
-            });
+            Source.enterCallGroup(calls);
+            try{
+                UpdateInfo update=null;Exception failure=null;
+                try{update=fetchUpdate();}catch(Exception e){failure=e;}
+                UpdateInfo found=update;boolean failed=failure!=null;
+                runOnUiThread(()->{
+                    updateBusy=false;
+                    if(!failed&&found!=null&&hasWindowFocus()&&!busy&&book==null&&!isFinishing()&&!isDestroyed()&&prefs.getBoolean("automaticUpdateCheck",false))showUpdate(found,false);
+                });
+            }finally{Source.leaveCallGroup(calls);activeCallGroups.remove(calls);}
         });
     }
     @Override void updateSettings(LinearLayout panel){
@@ -132,6 +142,7 @@ public final class FullMain extends Main {
         LinearLayout row=box(true);
         weight(row,action("找书",this::search));
         weight(row,action("在线书架",this::books));
+        weight(row,action("下载管理",this::downloadManager));
 
         parent.addView(row,-1,-2);
         List<String> ids=library.books();
@@ -160,8 +171,10 @@ public final class FullMain extends Main {
         l.addView(action("取消",()->panel.cancel()));
         showSheet(l,-2);
         Dialog progress=panel;
-        progress.setOnCancelListener(d->{request++;runningStatus=null;if(task!=null)task.cancel(true);Source.client.dispatcher().cancelAll();});
+        Source.CallGroup calls=new Source.CallGroup();activeCallGroups.add(calls);
+        progress.setOnCancelListener(d->{request++;runningStatus=null;if(task!=null)task.cancel(true);calls.cancel();activeCallGroups.remove(calls);});
         task=worker.submit(()->{
+            Source.enterCallGroup(calls);
             try{
                 T result=work.run();
                 runOnUiThread(()->{
@@ -170,6 +183,8 @@ public final class FullMain extends Main {
                 });
             }catch(Exception e){
                 runOnUiThread(()->{if(request==n&&panel==progress&&progress.isShowing()){runningStatus=null;closePanel();fail(e);}});
+            }finally{
+                Source.leaveCallGroup(calls);activeCallGroups.remove(calls);
             }
         });
     }
@@ -206,9 +221,10 @@ public final class FullMain extends Main {
         String demoId=Library.sourceId(Source.DEMO,"栖读示例 · 离线");
         boolean hasDemo=false;for(Library.SourceEntry source:all)if(source.id.equals(demoId)){hasDemo=true;break;}
         if(!hasDemo)l.addView(button("试用离线示例《雨停以后》",()->parse(Demo.json)));
-        l.addView(label("共 "+all.size()+" / "+Library.MAX_SOURCES+" 个 · 使用本地数据库保存。CSS 基础规则可用，脚本规则会被拒绝。",13,muted));
+        l.addView(label("共 "+all.size()+" / "+Library.MAX_SOURCES+" 个 · 统计仅记录主动请求并保存在本地。CSS 基础规则可用，脚本规则会被拒绝。",13,muted));
         EditText filter=entry("搜索书源名称、分组或域名");l.addView(filter);
         ArrayList<Library.SourceEntry> visible=new ArrayList<>(all);
+        Map<String,Library.SourceStats> statsBySource=library.sourceStats();
         BaseAdapter adapter=new BaseAdapter(){
             public int getCount(){return visible.size();}
             public Object getItem(int position){return visible.get(position);}
@@ -220,6 +236,7 @@ public final class FullMain extends Main {
                     Switch toggle=new Switch(FullMain.this);toggle.setId(1);toggle.setTextColor(ink);toggle.setMinHeight(dp(48));weight(top,toggle);
                     top.addView(action("移除",()->{}));
                     item.addView(label("",12,muted));
+                    item.addView(label("",12,muted));
                 }
                 Library.SourceEntry entry=visible.get(position);
                 LinearLayout top=(LinearLayout)item.getChildAt(0);Switch toggle=(Switch)top.getChildAt(0);TextView remove=(TextView)top.getChildAt(1);
@@ -230,6 +247,8 @@ public final class FullMain extends Main {
                     .setPositiveButton("移除",(d,i)->{library.removeSource(entry.id);manage();}).show());
                 item.setTag(entry.id);
                 ((TextView)item.getChildAt(1)).setText((entry.group.isEmpty()?"未分组":entry.group)+" · "+entry.host);
+                Library.SourceStats stats=statsBySource.get(entry.id);
+                ((TextView)item.getChildAt(2)).setText(stats==null?"暂无网页请求记录":stats.summary());
                 return item;
             }
         };
@@ -495,6 +514,7 @@ public final class FullMain extends Main {
         String last=library.str("last:"+c.id);
         LinearLayout info=box(true);l.addView(info);
         weight(info,label(c.host+" · "+c.ids.size()+" 章",13,muted));
+        info.addView(action("选章下载",()->selectDownloadChapters(c)));
         info.addView(action("更新目录",()->refresh(c)));
         ListView view=new ListView(this);view.setDivider(null);
         view.setAdapter(new BaseAdapter(){
@@ -510,6 +530,113 @@ public final class FullMain extends Main {
         view.setOnItemClickListener((p,v,i,k)->read(c,i));
         view.setSelection(Math.max(0,c.ids.indexOf(last)-2));
         l.addView(view,new LinearLayout.LayoutParams(-1,0,1));showSheet(l,-1);
+    }
+    void selectDownloadChapters(Catalog c){
+        closePanel();
+        LinearLayout l=sheet("选择章节下载");
+        l.addView(label("每批最多 "+Library.MAX_DOWNLOAD_BATCH+" 章，串行下载。暂停会在当前章节完成后生效。",13,muted));
+        boolean[] checked=new boolean[c.ids.size()];
+        ListView list=new ListView(this);list.setDivider(null);
+        BaseAdapter adapter=new BaseAdapter(){
+            public int getCount(){return c.ids.size();}
+            public Object getItem(int position){return c.name(position);}
+            public long getItemId(int position){return position;}
+            public View getView(int position,View old,ViewGroup parent){
+                CheckBox item=old instanceof CheckBox?(CheckBox)old:new CheckBox(FullMain.this);
+                boolean cached=library.cached(c.ids.get(position));
+                item.setOnCheckedChangeListener(null);item.setText(c.name(position)+(cached?" · 已缓存":""));
+                item.setChecked(!cached&&checked[position]);item.setEnabled(!cached);
+                item.setOnCheckedChangeListener((button,value)->checked[position]=value);
+                return item;
+            }
+        };
+        list.setAdapter(adapter);l.addView(list,new LinearLayout.LayoutParams(-1,0,1));
+        l.addView(action("选择前 50 个未缓存章节",()->{
+            int count=0;
+            for(int i=0;i<checked.length;i++){
+                checked[i]=!library.cached(c.ids.get(i))&&count<Library.MAX_DOWNLOAD_BATCH;
+                if(checked[i])count++;
+            }
+            adapter.notifyDataSetChanged();
+            if(count==0)toast("没有未缓存章节");
+        }));
+        l.addView(button("加入下载队列",()->{
+            ArrayList<Integer> selected=new ArrayList<>();
+            for(int i=0;i<checked.length;i++)if(checked[i]&&!library.cached(c.ids.get(i)))selected.add(i);
+            if(selected.isEmpty()){toast("请先选择未缓存章节");return;}
+            if(selected.size()>Library.MAX_DOWNLOAD_BATCH){toast("单次最多选择 "+Library.MAX_DOWNLOAD_BATCH+" 章");return;}
+            enqueueDownloads(c,selected);
+        }));
+        displaySheet(l);
+    }
+    void enqueueDownloads(Catalog c,List<Integer> selected){
+        closePanel();LinearLayout progress=box(false);progress.setPadding(dp(24),dp(20),dp(24),dp(24));
+        progress.addView(label("正在加入下载队列…",17,ink));showSheet(progress,-2);
+        Dialog active=panel;active.setCancelable(false);
+        task=worker.submit(()->{
+            try{
+                int added=library.enqueueDownloads(c,selected);
+                runOnUiThread(()->{
+                    if(isDestroyed())return;if(panel==active)closePanel();
+                    toast(added==0?"所选章节已缓存或已在队列中":"已加入 "+added+" 个章节");downloadManager();
+                });
+            }catch(Exception e){runOnUiThread(()->{if(!isDestroyed()){if(panel==active)closePanel();fail(e);}});}
+        });
+    }
+    void downloadManager(){
+        closePanel();LinearLayout l=sheet("下载管理");
+        downloadStatus=label("",13,muted);l.addView(downloadStatus);
+        LinearLayout controls=box(true);l.addView(controls);
+        weight(controls,action("开始 / 继续",()->downloadQueue.resume()));
+        weight(controls,action("暂停",()->downloadQueue.pause()));
+        LinearLayout history=box(true);l.addView(history);
+        weight(history,action("重试失败",()->downloadQueue.retryFailed()));
+        weight(history,action("清除已完成",()->new AlertDialog.Builder(this).setTitle("清除已完成任务？")
+            .setMessage("只清除下载历史记录，不删除已缓存章节。").setNegativeButton("取消",null)
+            .setPositiveButton("清除",(d,w)->{library.clearCompletedDownloads();refreshDownloadManager();}).show()));
+        downloadItems=new ArrayList<>(library.downloadTasks());
+        ListView rows=new ListView(this);rows.setDivider(null);
+        downloadAdapter=new BaseAdapter(){
+            public int getCount(){return downloadItems.size();}
+            public Object getItem(int position){return downloadItems.get(position);}
+            public long getItemId(int position){return position;}
+            public View getView(int position,View old,ViewGroup parent){
+                LinearLayout row=old instanceof LinearLayout?(LinearLayout)old:box(false);
+                if(row.getChildCount()==0){row.setPadding(dp(10),dp(6),dp(10),dp(6));row.addView(label("",15,ink));row.addView(label("",12,muted));}
+                Library.DownloadTask item=downloadItems.get(position);
+                String state=downloadState(item.state);
+                ((TextView)row.getChildAt(0)).setText(item.bookTitle+" · "+item.chapterTitle+" · "+state);
+                String detail=item.error.isEmpty()?"尝试 "+item.attempts+" 次":item.error;
+                ((TextView)row.getChildAt(1)).setText(detail);
+                return row;
+            }
+        };
+        rows.setAdapter(downloadAdapter);l.addView(rows,new LinearLayout.LayoutParams(-1,0,1));
+        l.addView(label("进度按章节计数。当前来源未提供可验证的字节进度，暂不显示速度或剩余时间。任务在应用运行期间串行处理，关闭应用后可手动继续。",12,muted));
+        showSheet(l,-1);
+        Dialog dialog=panel;BaseAdapter adapter=downloadAdapter;
+        dialog.setOnDismissListener(d->{if(panel==d)panel=null;if(downloadAdapter==adapter){downloadAdapter=null;downloadItems=null;downloadStatus=null;}});
+        refreshDownloadManager();
+    }
+    String downloadState(String state){
+        switch(state){case Library.DOWNLOAD_QUEUED:return "待下载";case Library.DOWNLOAD_RUNNING:return "下载中";
+            case Library.DOWNLOAD_PAUSED:return "已暂停";case Library.DOWNLOAD_FAILED:return "失败";case Library.DOWNLOAD_COMPLETED:return "已缓存";default:return state;}
+    }
+    void refreshDownloadManager(){
+        runOnUiThread(()->{
+            if(isDestroyed()||downloadItems==null||downloadAdapter==null)return;
+            downloadItems.clear();downloadItems.addAll(library.downloadTasks());
+            int completed=0,queued=0,paused=0,failed=0,running=0;
+            for(Library.DownloadTask item:downloadItems){
+                if(Library.DOWNLOAD_COMPLETED.equals(item.state))completed++;
+                else if(Library.DOWNLOAD_QUEUED.equals(item.state))queued++;
+                else if(Library.DOWNLOAD_PAUSED.equals(item.state))paused++;
+                else if(Library.DOWNLOAD_FAILED.equals(item.state))failed++;
+                else if(Library.DOWNLOAD_RUNNING.equals(item.state))running++;
+            }
+            downloadStatus.setText("共 "+downloadItems.size()+" 个章节 · 已缓存 "+completed+" · 待下载 "+queued+" · 下载中 "+running+" · 暂停 "+paused+" · 失败 "+failed);
+            downloadAdapter.notifyDataSetChanged();
+        });
     }
     void read(Catalog c,int i){
         if(i<0||i>=c.ids.size())return;

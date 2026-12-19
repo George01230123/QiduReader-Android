@@ -5,7 +5,9 @@ import java.io.*;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import okhttp3.*;
 import org.json.*;
 import org.jsoup.Jsoup;
@@ -14,9 +16,27 @@ import org.jsoup.select.Elements;
 
 final class Source {
     static final String DEMO="sample.qidu.invalid";
+    interface RequestObserver { void completed(long latencyMs,boolean success); }
+    private static final InheritableThreadLocal<CallGroup> CALL_GROUP=new InheritableThreadLocal<>();
+    static final class CallGroup {
+        private final Set<Call> calls=ConcurrentHashMap.newKeySet();
+        private final AtomicBoolean cancelled=new AtomicBoolean();
+        void add(Call call){if(cancelled.get()){call.cancel();return;}calls.add(call);if(cancelled.get()&&calls.remove(call))call.cancel();}
+        void remove(Call call){calls.remove(call);}
+        void cancel(){if(cancelled.compareAndSet(false,true)){for(Call call:calls)call.cancel();calls.clear();}}
+    }
+    static void enterCallGroup(CallGroup group){CALL_GROUP.set(group);}
+    static void leaveCallGroup(CallGroup group){if(CALL_GROUP.get()==group)CALL_GROUP.remove();}
     final String name,host,search,raw,id,group;
     final Rule results,title,author,detail,contents,chapters,chapter,link,body;
+    private RequestObserver requestObserver;
     static class Invalid extends IOException { Invalid(String message){super(message);} }
+    void setRequestObserver(RequestObserver observer){requestObserver=observer;}
+    void observeRequest(long started,boolean success){
+        if(requestObserver==null||host.equals(DEMO)||Thread.currentThread().isInterrupted())return;
+        long latency=java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(Math.max(0,System.nanoTime()-started));
+        try{requestObserver.completed(latency,success);}catch(RuntimeException ignored){}
+    }
     static HttpUrl url(String value,String expected) throws Invalid {
         if(value.length()>4096)throw new Invalid("链接过长");
         HttpUrl u=HttpUrl.parse(value);
@@ -64,10 +84,11 @@ final class Source {
     }
     static String download(OkHttpClient http,HttpUrl u,int max)throws IOException{
         Request request=new Request.Builder().url(u).header("User-Agent","QiduReader/0.4").build();
-        try(Response r=http.newCall(request).execute()){
+        Call call=http.newCall(request);CallGroup group=CALL_GROUP.get();if(group!=null)group.add(call);
+        try(Response r=call.execute()){
             if(!r.isSuccessful()||r.body()==null)throw new Invalid("网站返回 HTTP "+r.code()+"，不跟随重定向");
             return read(r.body().byteStream(),max);
-        }
+        }finally{if(group!=null)group.remove(call);}
     }
     static final class Rule {
         final String css,extract;
@@ -171,7 +192,10 @@ final class Source {
     }
     Document page(String address)throws Exception{
         HttpUrl u=url(address,host);
-        String html=fetch(u,1024*1024);
+        long started=System.nanoTime();
+        String html;
+        try{html=fetch(u,1024*1024);observeRequest(started,true);}
+        catch(IOException e){if(!Thread.currentThread().isInterrupted()&&!("Canceled".equalsIgnoreCase(e.getMessage())))observeRequest(started,false);throw e;}
         if(html.chars().filter(c->c=='<').limit(50001).count()>50000)throw new Invalid("页面过于复杂");
         Document doc=Jsoup.parse(html,u.toString());
         doc.select("script,style,iframe,form,nav,aside,advertisement,noscript,base").remove();

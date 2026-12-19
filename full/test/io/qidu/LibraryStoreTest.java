@@ -2,8 +2,12 @@ package io.qidu;
 
 import static org.junit.Assert.*;
 
+import android.content.ContentValues;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.database.Cursor;
+import android.database.sqlite.SQLiteDatabase;
+import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 import org.json.JSONObject;
@@ -148,4 +152,221 @@ public class LibraryStoreTest {
         assertEquals(1000, library.sources().size());
         assertEquals("规模测试-731", library.sourceEntry(Library.sourceId(Source.DEMO, "规模测试-731")).name);
     }
+
+    @Test public void sourceRequestStatisticsAccumulateOutcomesAndLatency() throws Exception {
+        Source source = new Source(new JSONObject(Demo.json));
+        Library library = openLibrary();
+        library.saveSource(source, true);
+
+        library.recordSourceRequest(source.id, 120L, true);
+        library.recordSourceRequest(source.id, 30L, false);
+        library.recordSourceRequest(source.id, 90L, true);
+        Library.SourceStats stats = library.sourceStats(source.id);
+
+        assertNotNull(stats);
+        assertEquals(3L, stats.requests);
+        assertEquals(2L, stats.successes);
+        assertEquals(1L, stats.failures);
+        assertEquals(80L, stats.averageLatencyMs);
+        assertEquals(90L, stats.lastLatencyMs);
+        assertTrue(stats.lastSuccess);
+        assertEquals("累计网页请求 3 次 · 获取成功率 67% · 平均耗时 80 ms · 最近 90 ms", stats.summary());
+
+        Library reopened = openLibrary();
+        Library.SourceStats persisted = reopened.sourceStats(source.id);
+        assertNotNull(persisted);
+        assertEquals(3L, persisted.requests);
+
+        library.removeSource(source.id);
+        assertNull(reopened.sourceStats(source.id));
+    }
+
+    @Test public void failedPageRequestIsRecordedAndOfflineDemoDoesNotPolluteStatistics() throws Exception {
+        JSONObject unavailableJson = new JSONObject(Demo.json)
+            .put("bookSourceName", "统计失败测试")
+            .put("bookSourceUrl", "https://stats-test.invalid/")
+            .put("searchUrl", "https://stats-test.invalid/search?q={{key}}");
+        Source unavailable = new Source(unavailableJson);
+        Library library = openLibrary();
+        library.saveSource(unavailable, true);
+
+        Source tracked = library.source(unavailable.id);
+        assertThrows(Source.Invalid.class, () -> tracked.page(tracked.query("sample")));
+        Library.SourceStats failed = library.sourceStats(unavailable.id);
+        assertEquals(1L, failed.requests);
+        assertEquals(1L, failed.failures);
+        assertFalse(failed.lastSuccess);
+
+        Source demo = new Source(new JSONObject(Demo.json));
+        library.saveSource(demo, true);
+        library.source(demo.id).rows(library.source(demo.id).query("雨停"), false);
+        assertNull(library.sourceStats(demo.id));
+    }
+
+    @Test public void sourceStatisticsResetWhenTheRulesChangeAndRemainForAnIdenticalImport() throws Exception {
+        Source source = new Source(new JSONObject(Demo.json));
+        Library library = openLibrary();
+        library.saveSource(source, true);
+        library.recordSourceRequest(source.id, 25L, true);
+
+        library.saveSource(new Source(new JSONObject(source.raw)), true);
+        assertEquals(1L, library.sourceStats(source.id).requests);
+
+        Source changed = new Source(new JSONObject(source.raw).put("searchUrl", "https://sample.qidu.invalid/search?q={{key}}&v=2"));
+        assertEquals(source.id, changed.id);
+        library.saveSource(changed, true);
+        assertNull(library.sourceStats(source.id));
+    }
+
+    @Test public void cancelledRequestDoesNotLowerTheSourceSuccessRate() throws Exception {
+        JSONObject json = new JSONObject(Demo.json)
+            .put("bookSourceName", "取消统计测试")
+            .put("bookSourceUrl", "https://stats-cancel.example/")
+            .put("searchUrl", "https://stats-cancel.example/search?q={{key}}");
+        Source source = new Source(json);
+        Library library = openLibrary();
+        library.saveSource(source, true);
+        Source tracked = library.source(source.id);
+        boolean wasInterrupted = Thread.interrupted();
+        try {
+            Thread.currentThread().interrupt();
+            tracked.observeRequest(System.nanoTime(), false);
+            assertNull(library.sourceStats(source.id));
+        } finally {
+            Thread.interrupted();
+            if (wasInterrupted) Thread.currentThread().interrupt();
+        }
+    }
+
+    @Test public void successfulRequestObserverRecordsALatencySample() throws Exception {
+        JSONObject json = new JSONObject(Demo.json)
+            .put("bookSourceName", "统计成功测试")
+            .put("bookSourceUrl", "https://stats-success.example/")
+            .put("searchUrl", "https://stats-success.example/search?q={{key}}");
+        Source source = new Source(json);
+        Library library = openLibrary();
+        library.saveSource(source, true);
+
+        Source tracked = library.source(source.id);
+        tracked.observeRequest(System.nanoTime() - 25_000_000L, true);
+
+        Library.SourceStats stats = library.sourceStats(source.id);
+        assertEquals(1L, stats.requests);
+        assertEquals(1L, stats.successes);
+        assertEquals(0L, stats.failures);
+        assertTrue(stats.lastSuccess);
+        assertTrue(stats.lastLatencyMs >= 25L);
+    }
+
+    @Test public void versionTwoDatabaseUpgradeAddsDownloadTaskStorageWithoutDroppingSources() throws Exception {
+        Source source = new Source(new JSONObject(Demo.json));
+        SQLiteDatabase old = SQLiteDatabase.openOrCreateDatabase(context.getDatabasePath("source_registry.db"), null);
+        old.execSQL("CREATE TABLE sources (id TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL, host TEXT NOT NULL, group_name TEXT NOT NULL, raw TEXT NOT NULL, enabled INTEGER NOT NULL, updated INTEGER NOT NULL)");
+        old.execSQL("CREATE INDEX sources_host ON sources(host)");
+        old.execSQL("CREATE INDEX sources_name ON sources(name)");
+        old.execSQL("CREATE TABLE migration_meta (name TEXT PRIMARY KEY NOT NULL, value INTEGER NOT NULL)");
+        old.execSQL("CREATE TABLE source_stats (source_id TEXT PRIMARY KEY NOT NULL, requests INTEGER NOT NULL, successes INTEGER NOT NULL, failures INTEGER NOT NULL, total_latency_ms INTEGER NOT NULL, last_latency_ms INTEGER NOT NULL, last_success INTEGER NOT NULL, updated INTEGER NOT NULL)");
+        ContentValues row = new ContentValues();
+        row.put("id", source.id); row.put("name", source.name); row.put("host", source.host);
+        row.put("group_name", source.group); row.put("raw", source.raw); row.put("enabled", 1); row.put("updated", 1L);
+        old.insertOrThrow("sources", null, row);
+        old.setVersion(2);
+        old.close();
+
+        Library upgraded = openLibrary();
+        assertNotNull(upgraded.sourceEntry(source.id));
+        try (Cursor tables = upgraded.sourceDb.rawQuery("SELECT name FROM sqlite_master WHERE type='table' AND name='chapter_downloads'", null)) {
+            assertTrue("version 3 chapter download table was not created", tables.moveToFirst());
+        }
+    }
+
+    @Test public void chapterQueueSkipsCachedChaptersAndDeduplicatesRepeatedRequests() throws Exception {
+        Library library = openLibrary();
+        Library.Catalog catalog = testCatalog(3);
+        File cached = new File(library.root, catalog.ids.get(2));
+        assertTrue(cached.mkdirs());
+        assertTrue(new File(cached, "index").createNewFile());
+
+        assertEquals(2, library.enqueueDownloads(catalog, List.of(0, 1, 1, 2)));
+        assertEquals(0, library.enqueueDownloads(catalog, List.of(0, 1, 2)));
+        List<Library.DownloadTask> tasks = library.downloadTasks();
+        assertEquals(2, tasks.size());
+        assertEquals(Library.DOWNLOAD_QUEUED, tasks.get(0).state);
+        assertEquals(Library.DOWNLOAD_QUEUED, tasks.get(1).state);
+        assertEquals(catalog.id, tasks.get(0).catalogId);
+    }
+
+    @Test public void chapterQueuePersistsPauseRetryRecoveryAndCompletionStates() throws Exception {
+        Library library = openLibrary();
+        Library.Catalog catalog = testCatalog(2);
+        assertEquals(2, library.enqueueDownloads(catalog, List.of(0, 1)));
+
+        Library.DownloadTask active = library.nextDownloadTask();
+        assertEquals(Library.DOWNLOAD_RUNNING, active.state);
+        assertEquals(1, active.attempts);
+        library.pauseQueuedDownloads();
+        library.failDownload(active.id, "连接超时");
+        library.retryFailedDownloads();
+
+        Library.DownloadTask retry = library.nextDownloadTask();
+        assertEquals(active.id, retry.id);
+        assertEquals(2, retry.attempts);
+        library.completeDownload(retry.id);
+        library.resumePausedDownloads();
+        Library.DownloadTask interrupted = library.nextDownloadTask();
+        assertNotNull(interrupted);
+        library.recoverDownloadTasks();
+
+        List<Library.DownloadTask> tasks = library.downloadTasks();
+        assertEquals(2, tasks.size());
+        Library.DownloadTask completed = tasks.get(0).id.equals(retry.id)?tasks.get(0):tasks.get(1);
+        Library.DownloadTask paused = tasks.get(0).id.equals(interrupted.id)?tasks.get(0):tasks.get(1);
+        assertEquals(Library.DOWNLOAD_COMPLETED, completed.state);
+        assertEquals(Library.DOWNLOAD_PAUSED, paused.state);
+        assertTrue(paused.error.contains("中断"));
+        library.clearCompletedDownloads();
+        assertEquals(1, library.downloadTasks().size());
+    }
+
+    @Test public void removingAnOnlineBookAlsoRemovesItsQueuedChapterTasks() throws Exception {
+        Library library = openLibrary();
+        library.saveSource(new Source(new JSONObject(Demo.json).put("bookSourceName", "队列测试源")), true);
+        Library.Catalog catalog = testCatalog(2);
+        assertEquals(2, library.enqueueDownloads(catalog, List.of(0, 1)));
+
+        library.remove(catalog.id, context.getSharedPreferences("reader", Context.MODE_PRIVATE));
+
+        assertTrue(library.downloadTasks().isEmpty());
+        library.nextDownloadTask();
+        assertThrows(java.io.InterruptedIOException.class, () -> library.prepareForDownload(catalog, 0, catalog.ids.get(0)));
+        assertFalse(library.cached(catalog.ids.get(0)));
+    }
+
+    static Library.Catalog testCatalog(int count) throws Exception {
+        org.json.JSONArray rows = new org.json.JSONArray();
+        for (int i = 0; i < count; i++) rows.put(new JSONObject().put("name", "章节" + i).put("url", "https://sample.qidu.invalid/" + i));
+        return new Library.Catalog("队列测试书", "https://sample.qidu.invalid/book", rows, Library.sourceId("sample.qidu.invalid", "队列测试源"));
+    }
+
+    @Test public void versionOneDatabaseUpgradePreservesSourcesAndCreatesStatisticsTable() throws Exception {
+        Source source = new Source(new JSONObject(Demo.json));
+        SQLiteDatabase old = SQLiteDatabase.openOrCreateDatabase(context.getDatabasePath("source_registry.db"), null);
+        old.execSQL("CREATE TABLE sources (id TEXT PRIMARY KEY NOT NULL, name TEXT NOT NULL, host TEXT NOT NULL, group_name TEXT NOT NULL, raw TEXT NOT NULL, enabled INTEGER NOT NULL, updated INTEGER NOT NULL)");
+        old.execSQL("CREATE INDEX sources_host ON sources(host)");
+        old.execSQL("CREATE INDEX sources_name ON sources(name)");
+        old.execSQL("CREATE TABLE migration_meta (name TEXT PRIMARY KEY NOT NULL, value INTEGER NOT NULL)");
+        ContentValues row = new ContentValues();
+        row.put("id", source.id); row.put("name", source.name); row.put("host", source.host);
+        row.put("group_name", source.group); row.put("raw", source.raw); row.put("enabled", 1); row.put("updated", 1L);
+        old.insertOrThrow("sources", null, row);
+        old.setVersion(1);
+        old.close();
+
+        Library upgraded = openLibrary();
+        assertEquals(source.id, upgraded.sourceEntry(source.id).id);
+        try (Cursor tables = upgraded.sourceDb.rawQuery("SELECT name FROM sqlite_master WHERE type='table' AND name='source_stats'", null)) {
+            assertTrue("version 2 source statistics table was not created", tables.moveToFirst());
+        }
+    }
+
 }
