@@ -13,11 +13,23 @@ final class Pages extends ListView {
     private final int token;
     private final boolean paged;
     private final ArrayDeque<int[]> history=new ArrayDeque<>();
+    private final ArrayDeque<int[]> forward=new ArrayDeque<>();
+    private final View tail;
     private float startX,startY;
     private boolean multi;
 
     Pages(Main owner,int token,boolean paged){
         super(owner);this.owner=owner;this.token=token;this.paged=paged;
+        // Allow a short final page to start at the top without pulling earlier lines back.
+        tail=new View(owner);
+        if(paged){
+            tail.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+            addFooterView(tail,null,false);
+        }
+    }
+    @Override protected void onSizeChanged(int w,int h,int oldW,int oldH){
+        super.onSizeChanged(w,h,oldW,oldH);
+        if(paged)tail.setMinimumHeight(h);
     }
     @Override public boolean dispatchTouchEvent(MotionEvent event){
         if(owner.epoch!=token||owner.locked)return true;
@@ -40,57 +52,94 @@ final class Pages extends ListView {
     // Do not show the first half of a line at the foot of a page.
     int boundary(){
         int h=getHeight();
-        if(!canScrollVertically(1))return h;
+        for(int j=1;j<getChildCount();j++){
+            View row=getChildAt(j);
+            int index=getFirstVisiblePosition()+j;
+            if(row!=tail&&row.getTop()>0&&owner.book.toc.containsKey(index))return row.getTop();
+        }
         View v=getChildAt(getChildCount()-1);
         if(!(v instanceof TextView))return h;
         TextView text=(TextView)v;
         Layout layout=text.getLayout();
         if(layout==null)return h;
         int y=v.getTop()+text.getTotalPaddingTop();
-        if(y>=h)return h;
+        if(y>=h&&v.getTop()>0)return v.getTop();
         int i=layout.getLineForVertical(h-y-1);
         if(y+layout.getLineBottom(i)<=h)return h;
         int cut=y+layout.getLineTop(i);
-        return cut>h/3?cut:h;
+        if(i==0&&v.getTop()>0)return v.getTop();
+        return cut>0?cut:h;
     }
     @Override protected void dispatchDraw(Canvas canvas){
+        if(owner.epoch!=token)return;
         if(!paged||getChildCount()==0){super.dispatchDraw(canvas);return;}
         int count=canvas.save();
         canvas.clipRect(0,0,getWidth(),boundary());
         super.dispatchDraw(canvas);canvas.restoreToCount(count);
     }
+    void restore(int[] anchor){
+        owner.locked=true;
+        setSelectionFromTop(anchor[0],anchor[1]);
+        getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener(){
+            public boolean onPreDraw(){
+                getViewTreeObserver().removeOnPreDrawListener(this);
+                if(owner.epoch==token&&getChildCount()>0){
+                    owner.anchorIndex=getFirstVisiblePosition();owner.anchorTop=getChildAt(0).getTop();
+                    owner.anchored=anchor[2]>=0;owner.locked=false;
+                    if(owner.anchored)owner.offset=anchor[2];
+                    owner.save();
+                }else if(owner.epoch==token)owner.locked=false;
+                return true;
+            }
+        });
+        requestLayout();
+    }
     void turn(int direction){
         if(owner.epoch!=token||owner.locked||getChildCount()==0)return;
-        if(!canScrollVertically(direction)){owner.pageEdge(direction);return;}
+        int[] here={getFirstVisiblePosition(),getChildAt(0).getTop(),owner.current()};
         if(direction>0){
-            if(history.size()==64)history.removeFirst();
-            history.addLast(new int[]{getFirstVisiblePosition(),getChildAt(0).getTop(),owner.current()});
-            scrollListBy(boundary());
-        }else if(!history.isEmpty()){
-            int[] anchor=history.removeLast();
-            owner.locked=true;
-            setSelectionFromTop(anchor[0],anchor[1]);
-            getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener(){
-                public boolean onPreDraw(){
-                    getViewTreeObserver().removeOnPreDrawListener(this);
-                    if(owner.epoch==token&&getChildCount()>0){
-                        owner.anchorIndex=getFirstVisiblePosition();owner.anchorTop=getChildAt(0).getTop();
-                        owner.anchored=true;owner.locked=false;owner.offset=anchor[2];owner.save();
-                    }else if(owner.epoch==token)owner.locked=false;
-                    return true;
-                }
-            });
-            requestLayout();return;
+            int cut=boundary();
+            if(forward.isEmpty()&&(tail.getParent()==this&&tail.getTop()<=cut||!canScrollVertically(1))){
+                owner.pageEdge(1);return;
+            }
+            if(history.size()>=64)history.removeFirst();
+            history.addLast(here);
+            if(!forward.isEmpty()){restore(forward.removeLast());return;}
+            // At a row boundary ListView may retain a child with bottom == 0.
+            // Anchor to the first row that actually contributes to the next page.
+            int j=0;
+            while(j<getChildCount()&&getChildAt(j).getBottom()<=cut)j++;
+            int row=here[0]+j;
+            if(row>=owner.book.rows.size()){history.removeLast();owner.pageEdge(1);return;}
+            int top=j==getChildCount()?0:getChildAt(j).getTop()-cut;
+            restore(new int[]{row,top,-1});return;
         }else{
-            // After a cold start there is no previous viewport. Leave overlap.
-            int line=Math.round(owner.size*getResources().getDisplayMetrics().scaledDensity*owner.spacing/100f);
-            scrollListBy(-Math.max(getHeight()/2,getHeight()-line));
+            if(history.isEmpty()&&!canScrollVertically(-1)){owner.pageEdge(-1);return;}
+            if(forward.size()>=64)forward.removeFirst();
+            forward.addLast(here);
+            if(!history.isEmpty()){restore(history.removeLast());return;}
+            // Rebuild a preceding page from measured lines after restart or a jump.
+            int distance=getHeight();
+            scrollListBy(-distance);
+            // Never let an older short chapter hide the one immediately before this page.
+            for(int j=getChildCount()-1;j>0;j--){
+                View child=getChildAt(j);
+                int index=getFirstVisiblePosition()+j;
+                if((index<here[0]||index==here[0]&&here[1]<0)&&owner.book.toc.containsKey(index)&&child.getTop()>0){
+                    restore(new int[]{index,0,owner.book.rows.get(index).start});return;
+                }
+            }
             View first=getChildAt(0);
             if(first instanceof TextView){
                 TextView text=(TextView)first;
                 Layout layout=text.getLayout();
                 int y=first.getTop()+text.getTotalPaddingTop();
-                if(layout!=null&&y<0)scrollListBy(y+layout.getLineTop(layout.getLineForVertical(-y)));
+                if(layout!=null&&y<0){
+                    int i=layout.getLineForVertical(-y);
+                    if(y+layout.getLineTop(i)<0)i++;
+                    int skip=y+layout.getLineTop(i);
+                    if(skip>0&&skip<distance)scrollListBy(skip);
+                }
             }
         }
         owner.anchored=false;owner.save();invalidate();

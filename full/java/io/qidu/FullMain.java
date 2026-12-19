@@ -30,6 +30,7 @@ public final class FullMain extends Main {
     @Override public void onCreate(Bundle state){
         library=new Library(this);
         super.onCreate(state);
+        if(getIntent().getBooleanExtra("showSources",false))manage();
     }
     @Override protected void onDestroy(){request++;updateHandler.removeCallbacksAndMessages(null);worker.shutdownNow();super.onDestroy();}
     @Override protected void onResume(){
@@ -108,11 +109,12 @@ public final class FullMain extends Main {
         });
     }
     @Override void shelf(){currentBook=null;super.shelf();}
+    @Override void sourceCenter(){manage();}
     @Override void extras(LinearLayout parent){
         LinearLayout row=box(true);
         weight(row,action("找书",this::search));
         weight(row,action("在线书架",this::books));
-        weight(row,action("书源",this::manage));
+
         parent.addView(row,-1,-2);
         List<String> ids=library.books();
         if(!ids.isEmpty()){
@@ -171,6 +173,7 @@ public final class FullMain extends Main {
     }
     void manage(){
         LinearLayout l=sheet("书源管理");
+        l.addView(label("导入书源后点「找书」搜索书名。没有规则文件时，可先试读下方示例。",14,ink));
         LinearLayout bar=box(true);l.addView(bar);
         weight(bar,action("本地 JSON",()->{
             closePanel();startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package io.qidu;
 import android.app.*;
-import android.content.pm.ActivityInfo;
 import android.os.*;
 import android.content.*;
 import android.content.res.Configuration;
@@ -73,27 +72,25 @@ public class Main extends Activity {
  public void onCreate(Bundle state){
   super.onCreate(state);prefs=getSharedPreferences("reader",0);root=new File(getFilesDir(),"books");root.mkdirs();
   io.execute(()->{File[] fs=root.listFiles();if(fs!=null)for(File f:fs)if(f.getName().startsWith("tmp"))remove(f);});
-  screen();String active=prefs.getString("active","");
-  if(active.isEmpty())shelf();else open(active);
+  shelf();
  }
  void remove(File dir){File[] files=dir.listFiles();if(files!=null)for(File f:files)f.delete();dir.delete();}
  void shelf(){
   save();epoch++;if(book!=null)book.close();book=null;marks=null;pendingBookmark=null;chapterLabel=percentLabel=null;taps=null;list=null;id=null;back=-1;footnote=false;locked=false;busy=false;
-  setReaderOrientation(0);
   prefs.edit().remove("active").commit();screen();
   LinearLayout body=box(false);body.setPadding(dp(22),dp(24),dp(22),dp(20));
   File[] fs=root.listFiles(f->f.getName().length()==64&&new File(f,"index").exists());
   if(fs==null||fs.length==0){
-   FrameLayout home=new FrameLayout(this);page.addView(home,-1,-1);ScrollView empty=new ScrollView(this);empty.setFillViewport(true);home.addView(empty,-1,-1);empty.addView(body);body.setGravity(17);
+   FrameLayout home=new FrameLayout(this);page.addView(home,new LinearLayout.LayoutParams(-1,0,1));ScrollView empty=new ScrollView(this);empty.setFillViewport(true);home.addView(empty,-1,-1);empty.addView(body);body.setGravity(17);
    ImageView icon=new ImageView(this);icon.setImageDrawable(getApplicationInfo().loadIcon(getPackageManager()));body.addView(icon,dp(78),dp(78));
-   TextView logo=label("栖读",32,accent);logo.setTypeface(Typeface.SERIF,1);body.addView(logo);
-   body.addView(label("把喜欢的书，留在手边",15,muted));
+   TextView logo=label("栖读",32,accent);logo.setTypeface(Typeface.SERIF,1);logo.setGravity(Gravity.CENTER);body.addView(logo);
+   TextView subtitle=label("把喜欢的书，留在手边",15,muted);subtitle.setGravity(Gravity.CENTER);body.addView(subtitle);
    TextView start=action("＋  导入 TXT / EPUB",this::pick);round(start,accent,26);start.setTextColor(paper);
    LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(238),dp(54));lp.topMargin=dp(36);body.addView(start,lp);
-   TextView tip=label("会保存一份本地副本，卸载前请保留原书",12,muted);tip.setGravity(17);body.addView(tip);extras(body);homeSettingsButton(home);return;
+   TextView tip=label("会保存一份本地副本，卸载前请保留原书",12,muted);tip.setGravity(17);body.addView(tip);extras(body);homeSettingsButton();return;
   }
   Arrays.sort(fs,(a,b)->Long.compare(prefs.getLong(b.getName()+"time",0),prefs.getLong(a.getName()+"time",0)));
-  FrameLayout home=new FrameLayout(this);page.addView(home,-1,-1);ScrollView scroll=new ScrollView(this);home.addView(scroll,-1,-1);body.setPadding(dp(22),dp(24),dp(22),dp(90));scroll.addView(body);
+  FrameLayout home=new FrameLayout(this);page.addView(home,new LinearLayout.LayoutParams(-1,0,1));ScrollView scroll=new ScrollView(this);home.addView(scroll,-1,-1);body.setPadding(dp(22),dp(24),dp(22),dp(20));scroll.addView(body);
   LinearLayout header=box(true);body.addView(header);TextView logo=label("栖读",30,accent);logo.setTypeface(Typeface.SERIF,1);weight(header,logo);header.addView(action("＋ 导入",this::pick));
   extras(body);
   for(int i=0;i<fs.length;i++){
@@ -109,20 +106,31 @@ public class Main extends Activity {
     remove(f);SharedPreferences.Editor ed=prefs.edit();for(String key:prefs.getAll().keySet())if(key.startsWith(k))ed.remove(key);ed.commit();shelf();
    }).show();return true;});body.addView(item,-1,-2);
   }
-  homeSettingsButton(home);
+  homeSettingsButton();
  }
- void homeSettingsButton(FrameLayout home){
-  TextView button=action("⚙  设置",this::homeSettings);button.setTextColor(Color.WHITE);button.setBackgroundTintList(android.content.res.ColorStateList.valueOf(accent));round(button,accent,24);
-  FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(dp(112),dp(54),Gravity.RIGHT|Gravity.BOTTOM);lp.setMargins(0,0,dp(18),dp(18));home.addView(button,lp);
+ void sourceCenter(){
+  try{
+   startActivity(new Intent().setClassName("io.qidu.full","io.qidu.FullMain")
+       .putExtra("showSources",true));
+   return;
+  }catch(ActivityNotFoundException|SecurityException unavailable){}
+  new AlertDialog.Builder(this).setTitle("书源需要 Full 版")
+   .setMessage("当前是 Lite 离线版。安装「栖读 · 书源」后，在首页点书源即可导入 JSON 或试读示例。两个版本可以并存，书架和进度独立，无需卸载 Lite。")
+   .setNegativeButton("关闭",null).setPositiveButton("查看 Full 版",(d,i)->openReleasePage("https://github.com/George01230123/QiduReader-Android#full")).show();
+ }
+ void homeSettingsButton(){
+  LinearLayout dock=box(true);dock.setPadding(dp(16),dp(6),dp(16),dp(10));
+  TextView name=label(BuildConfig.APPLICATION_ID.endsWith(".full")?"Full · 书源版":"Lite · 离线版",13,muted);
+  weight(dock,name);
+  TextView sources=action("书源",this::sourceCenter);round(sources,accent,22);sources.setTextColor(paper);
+  dock.addView(sources,dp(84),dp(48));dock.addView(action("⚙ 设置",this::homeSettings));
+  page.addView(dock,-1,-2);
  }
  void homeSettings(){
   LinearLayout l=box(false);l.setPadding(dp(18),dp(10),dp(18),dp(12));
   LinearLayout head=box(true);weight(head,label("设置",20,ink));head.addView(action("关闭",this::closePanel));l.addView(head);
-  l.addView(label("阅读方向",16,ink));
-  String[] modes={"跟随系统","竖屏滚动","横屏翻页"};
-  for(int i=0;i<modes.length;i++){
-   int choice=i;TextView row=action((mode()==i?"✓  ":"")+modes[i],()->{closePanel();prefs.edit().putInt("readingMode",choice).apply();homeSettings();});row.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);l.addView(row,-1,-2);
-  }
+  l.addView(label("阅读方式",16,ink));
+  modeChoices(l);
   updateSettings(l);
   ScrollView wrap=new ScrollView(this);wrap.addView(l);showSheet(wrap,-2);
  }
@@ -199,7 +207,7 @@ public class Main extends Activity {
      if(pendingBookmark!=null&&k.equals(pendingBookmark.optString("id")))offset=pendingBookmark.optInt("pos",offset);
      if(b.find(offset)<0){book.close();book=null;shelf();toast("位置无效，已保留原记录");return;}
      prefs.edit().putString("active",k).putLong(k+"time",System.currentTimeMillis()).commit();
-     render(offset);setReaderOrientation(mode());
+     render(offset);
     });
    }catch(Exception e){runOnUiThread(()->{if(!isDestroyed()){shelf();toast(error(e));}});}
   });
@@ -217,6 +225,7 @@ public class Main extends Activity {
   if(locked||list==null||list.getChildCount()==0)return offset;
   View v=list.getChildAt(0);int i=list.getFirstVisiblePosition();
   if(anchored&&anchorIndex==i&&anchorTop==v.getTop())return offset;
+  if(i<0||i>=book.rows.size())return offset;
   Book.Row r=book.rows.get(i);
   if(v instanceof TextView){
    TextView t=(TextView)v;Layout l=t.getLayout();
@@ -299,7 +308,7 @@ public class Main extends Activity {
    public boolean onSingleTapUp(MotionEvent e){
     if(stop||locked||epoch!=token)return false;
     int row=list.pointToPosition((int)e.getX(),(int)e.getY());
-    if(row>=0){
+    if(row>=0&&(!paging||e.getY()<pages.boundary())){
      View child=list.getChildAt(row-list.getFirstVisiblePosition());
      if(child instanceof TextView){
       TextView tv=(TextView)child;
@@ -399,7 +408,7 @@ public class Main extends Activity {
        probe.measure(View.MeasureSpec.makeMeasureSpec(available,View.MeasureSpec.EXACTLY),0);
        TextView text=(TextView)probe;
        Layout layout=text.getLayout();
-       shift=layout.getLineTop(layout.getLineForOffset(Math.min(inner,text.length())));
+       shift=layout.getLineTop(layout.getLineForOffset(Math.min(inner,text.length())))+(paging?text.getTotalPaddingTop():0);
       }
      }
      reader.setSelectionFromTop(first>=0&&first<=selected?first:selected,-shift);
@@ -416,30 +425,30 @@ public class Main extends Activity {
    }
   });
  }
- int mode(){return prefs.getInt("readingMode",0);}
- void setReaderOrientation(int which){
-  int requested=which==2?ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE:
-      which==1?ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT:ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
-  if(getRequestedOrientation()!=requested)setRequestedOrientation(requested);
- }
+ int mode(){return prefs.getInt("readingMode",2)==2?2:1;}
  void pageEdge(int direction){toast(direction>0?"已到书末":"已到开头");}
- void chooseMode(){
-  closePanel();
-  LinearLayout l=box(false);l.setPadding(dp(18),dp(10),dp(18),dp(14));
-  LinearLayout top=box(true);weight(top,label("阅读方式",18,ink));top.addView(action("关闭",this::closePanel));l.addView(top);
-  String[] modes={"跟随系统","竖屏滚动","横屏翻页"};
-  for(int i=0;i<modes.length;i++){
-   int chosen=i;
-   TextView option=action(modes[i]+(mode()==i?"  ✓":""),()->{
-    closePanel();if(chosen==mode())return;
-    prefs.edit().putInt("readingMode",chosen).apply();
-    render(offset);setReaderOrientation(chosen);
-   });
-   if(i==mode())round(option,card,14);
-   l.addView(option,-1,-2);
+ void modeChoices(LinearLayout l){
+  RadioGroup group=new RadioGroup(this);
+  for(int i=1;i<=2;i++){
+   RadioButton item=new RadioButton(this);item.setId(View.generateViewId());
+   item.setText(i==1?"上下滚动":"左右翻页");item.setTextColor(ink);item.setTextSize(16);
+   item.setButtonTintList(android.content.res.ColorStateList.valueOf(accent));
+   item.setMinHeight(dp(48));item.setTag(i);group.addView(item);
+   if(mode()==i)group.check(item.getId());
   }
-  l.addView(label("横屏时左右滑动或轻点两侧翻页，轻点中间打开菜单。",13,muted));
-  ScrollView wrap=new ScrollView(this);wrap.addView(l);showSheet(wrap,-2);
+  group.setOnCheckedChangeListener((g,k)->{
+   if(k<0)return;
+   int choice=(int)g.findViewById(k).getTag();
+   prefs.edit().putInt("readingMode",choice).apply();
+   if(book!=null){closePanel();render(offset);}
+  });
+  l.addView(group);
+  l.addView(label("左右翻页时每次只看一页。左滑下一页，右滑上一页，也可轻点两侧。屏幕方向跟随系统。",13,muted));
+ }
+ void chooseMode(){
+  closePanel();LinearLayout l=box(false);l.setPadding(dp(20),dp(12),dp(20),dp(16));
+  LinearLayout top=box(true);weight(top,label("阅读方式",18,ink));top.addView(action("关闭",this::closePanel));l.addView(top);
+  modeChoices(l);ScrollView wrap=new ScrollView(this);wrap.addView(l);showSheet(wrap,-2);
  }
  boolean onlineNav(LinearLayout l){return false;}
  void menu(){
@@ -465,6 +474,7 @@ public class Main extends Activity {
   LinearLayout options=box(true);l.addView(options);
   weight(options,action("书签",marks::show));
   weight(options,action("排版",this::typography));
+  weight(options,action("翻页",this::chooseMode));
 
   weight(options,action(night?"日间":"夜间",()->{
    prefs.edit().putBoolean("night",!night).apply();closePanel();render(offset);
