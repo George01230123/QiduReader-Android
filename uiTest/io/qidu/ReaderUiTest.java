@@ -179,4 +179,106 @@ public class ReaderUiTest {
         m.render(end);draw();p=(Pages)m.list;p.turn(-1);draw();
         assertEquals(m.book.rows.get(m.book.chapters[1]).start,m.current());
     }
+    @Test public void rapidChangesRetainVisiblePositionAndReader()throws Exception{
+        Pages p=book("第一章 林间\n"+"沿着山脊向前走，远处是苍翠的树林。\n".repeat(1800));
+        for(int i=0;i<4;i++){p.turn(1);draw();}
+        int here=m.current();
+        assertTrue(here>0);
+        m.menu();m.typography();
+        for(String theme:ReaderThemes.IDS){
+            m.style.theme=theme;m.styleChanged();draw();
+            assertSame(p,m.list);assertEquals(here,m.current());
+            assertEquals(m.palette[0],m.paper);
+        }
+        for(int i=0;i<35;i++){
+            m.style.size=14+i%22;m.style.margin=8+i;m.style.line=135+i;
+            m.style.indent=i%4;m.style.vertical=i;m.style.width=90-i%20;
+            m.style.font=i%2==0?"serif":"mono";m.styleChanged();
+        }
+        Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(150));
+        draw();
+        assertSame(p,m.list);assertEquals(here,m.current());assertTrue(m.panel.isShowing());
+        assertEquals(here,m.prefs.getInt("testpos",-1));
+        int index=m.book.find(here);
+        TextView visible=(TextView)p.getChildAt(index-p.getFirstVisiblePosition());
+        int line=visible.getLayout().getLineForOffset(here-m.book.rows.get(index).start);
+        int y=visible.getTop()+visible.getTotalPaddingTop()+visible.getLayout().getLineTop(line);
+        assertTrue("anchor top "+y,y>=-1&&y<p.boundary());
+        m.closePanel();p.turn(1);draw();assertTrue(m.current()>here);
+    }
+    @Test public void indentationAndSpacingDoNotChangeRawOffsets(){
+        String raw="山风吹过。\n秋日午后。\n再向前行。";
+        android.text.Spanned text=(android.text.Spanned)ReaderTypography.format(raw,true,28,10);
+        assertEquals(raw,text.toString());
+        assertEquals(2,text.getSpans(0,raw.length(),android.text.style.LeadingMarginSpan.class).length);
+        assertEquals(2,text.getSpans(0,raw.length(),android.text.style.LineHeightSpan.class).length);
+    }
+    @Test public void longPressUsesSelectionColorsAndDoesNotChangePosition()throws Exception{
+        Pages reader=book("第一章 月光\n山上的松树。\n一座小小的房子。");
+        int pos=m.current();
+        TextView body=(TextView)reader.getChildAt(1);
+        m.selectText(body,12,15);
+        Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+        TextView copy=findStartingWith(m.panel.getWindow().getDecorView(),"山上的松树");
+        assertNotNull(copy);assertTrue(copy.isTextSelectable());
+        assertEquals(m.palette[4],copy.getHighlightColor());
+        android.text.Spannable text=(android.text.Spannable)copy.getText();
+        android.text.Selection.setSelection(text,1,4);
+        assertEquals(m.palette[3],text.getSpans(1,4,android.text.style.ForegroundColorSpan.class)[0].getForegroundColor());
+        m.closePanel();assertEquals(pos,m.current());
+    }
+    @Test public void hugeTextAndRepeatedSettingsSurviveRestart()throws Exception{
+        Pages reader=book("第一章 开始\n"+"穿过石桥看见月亮。".repeat(15000));
+        m.render(61012);draw();
+        m.style.font="zcool";m.style.size=29;m.style.width=65;m.style.line=185;
+        m.style.margin=41;m.style.letter=4;m.style.vertical=40;m.style.paragraph=16;
+        m.styleChanged();
+        Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(150));draw();
+        int position=m.current();
+        assertEquals(61012,position);
+        m.save();
+        String geometry=m.style.geometry();
+        m.render(m.prefs.getInt("testpos",0));draw();
+        assertEquals(geometry,m.style.geometry());assertEquals(position,m.current());
+        ((Pages)m.list).turn(1);draw();assertTrue(m.current()>position);
+    }
+    @Test public void epubKeepsMarksAndPositionWhenStyleChanges()throws Exception{
+        File dir=Files.createTempDirectory("reader-epub").toFile();
+        try(InputStream in=getClass().getResourceAsStream("/sample.epub")){
+            Files.copy(in,new File(dir,"raw").toPath());
+        }
+        Book.build(dir,"sample.epub",null);
+        m.id="epub";m.book=Book.open(dir);
+        int selected=-1;
+        for(int i=0;i<m.book.rows.size();i++){
+            Book.Row r=m.book.rows.get(i);
+            if(r.marks!=null&&!r.marks.isEmpty()){selected=i;break;}
+        }
+        assertTrue(selected>=0);
+        int position=m.book.rows.get(selected).start;
+        m.render(position);draw();
+        m.style.font="serif";m.style.indent=2;m.style.paragraph=16;m.style.align=2;
+        m.style.titleAlign=1;m.style.titleSize=30;m.styleChanged();
+        Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(150));draw();
+        assertEquals(position,m.current());
+        TextView text=(TextView)m.list.getAdapter().getView(selected,null,m.list);
+        assertEquals(m.book.read(selected),text.getText().toString());
+        assertTrue(text.getText() instanceof android.text.Spanned);
+        assertTrue(((android.text.Spanned)text.getText()).getSpans(0,text.length(),android.text.style.CharacterStyle.class).length>0);
+    }
+    @Test public void scrollModeKeepsMidChapterThroughMixedReflows()throws Exception{
+        m.prefs.edit().putInt("readingMode",1).apply();
+        Pages p=book("第一章 初夏\n"+"树影落在石阶上，蝉声忽近忽远。\n".repeat(1500));
+        p.scrollListBy(700);draw();
+        int anchor=m.current();assertTrue(anchor>0);
+        m.menu();m.typography();
+        for(int n:new int[]{28,18,32,24}){
+            m.style.size=n;m.style.vertical=n;m.style.width=86;m.style.font="serif";m.styleChanged();
+            Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(80));draw();
+            assertEquals(anchor,m.current());
+        }
+        m.style.size=22;m.styleChanged();m.closePanel();
+        Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100));draw();
+        assertEquals(anchor,m.current());assertEquals(anchor,m.prefs.getInt("testpos",-1));
+    }
 }

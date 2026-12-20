@@ -37,7 +37,7 @@ public final class FullMain extends Main {
         super.onCreate(state);
         if(getIntent().getBooleanExtra("showSources",false))manage();
     }
-    @Override protected void onDestroy(){request++;updateHandler.removeCallbacksAndMessages(null);worker.shutdownNow();for(Source.CallGroup calls:activeCallGroups)calls.cancel();activeCallGroups.clear();super.onDestroy();}
+    @Override protected void onDestroy(){nearby.clear();request++;updateHandler.removeCallbacksAndMessages(null);worker.shutdownNow();for(Source.CallGroup calls:activeCallGroups)calls.cancel();activeCallGroups.clear();super.onDestroy();}
     @Override protected void onResume(){
         super.onResume();
         if(library==null||autoQueued||!prefs.getBoolean("automaticUpdateCheck",false))return;
@@ -119,7 +119,17 @@ public final class FullMain extends Main {
             startChapter(c,i,k);
         });
     }
-    @Override void shelf(){currentBook=null;super.shelf();}
+    private final NearbyChapters nearby=new NearbyChapters();
+    @Override Book openBook(String key)throws Exception{
+        if(!key.startsWith("web_"))return super.openBook(key);
+        Book opened=nearby.take(key,bookDir(key));
+        return opened!=null?opened:super.openBook(key);
+    }
+    @Override public void onTrimMemory(int level){
+        super.onTrimMemory(level);
+        if(level>=TRIM_MEMORY_RUNNING_LOW)nearby.clear();
+    }
+    @Override void shelf(){nearby.clear();currentBook=null;super.shelf();}
     @Override String edition(){return "Full · 书源版";}
     TextView sourceStatus;
     void refreshSourceStatus(){
@@ -646,6 +656,7 @@ public final class FullMain extends Main {
         library.db.edit().putString("last:"+c.id,key).putLong("time:"+c.id,System.currentTimeMillis()).apply();
         prefs.edit().putString(key+"name",c.name(i)).apply();
         super.open(key);
+        nearby.warm(library,c,i);
     }
     @Override String bookmarkGroup(){return currentBook==null?id:currentBook.id;}
     @Override void jumpBookmark(JSONObject mark){

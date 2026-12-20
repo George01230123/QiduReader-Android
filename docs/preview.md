@@ -11,7 +11,7 @@ Lite 不申请联网权限，通过浏览器查看更新或下载 Full，安装�
 ## 安装
 
 - Lite 0.3.5 使用 io.qidu，可覆盖 GitHub 正式签名 v0.2.2。此更新保留纯离线权限并刷新 Full 下载地址。安装新版本后 Android 通常不允许直接降级。若只想试用书源和书签，建议安装 Full，原版保持不动。
-- Full 0.4.0-preview11 使用 io.qidu.full，可以与 Lite 并存。两者书架、缓存、进度、书签互相独立。卸载应用会丢失该版本的私有数据。
+- Full 0.4.0-preview12 使用 io.qidu.full，可以与 Lite 并存。两者书架、缓存、进度、书签互相独立。卸载应用会丢失该版本的私有数据。
 - 最低 Android 8.0。Lite 无联网权限。Full 仅增加 INTERNET。两个包均用项目发布密钥签名。
 
 ## 阅读方式
@@ -71,3 +71,7 @@ Lite 不申请联网权限，通过浏览器查看更新或下载 Full，安装�
 - 本次 Lite 18 项有效测试、Full 55 项测试全部通过。Full 测试包括书源迁移、同域多源、旧目录缓存连续性、规则导出和一次保存、列出并查找 1000 条书源。两版各有 5 项 Robolectric Android 14 界面测试，覆盖首页入口、书源管理入口、滚动和分页切换、旧模式迁移、竖屏手势、长文、短章节、末页和书签定位。Full Release 签名、包名、权限和 ZIP 对齐均已验证，Lite 保持无联网权限。两版没有连接到真机或模拟器做安装测试。
 - 运行 .\gradlew.bat -PreaderUiTests testDebugUnitTest --tests io.qidu.ReaderUiTest，Full 另加 -Pfull。测试依赖不进入安装包。
 - 本轮 Windows 模拟器启动失败，未在模拟器或真机上复测。首页和设置图片由 Robolectric 渲染。实际分页、网络兼容性和性能以设备表现为准。
+
+## 阅读设置
+
+[阅读排版、字体与主题](reader-preview12.md)

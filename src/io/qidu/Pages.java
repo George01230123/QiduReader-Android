@@ -15,6 +15,7 @@ final class Pages extends ListView {
     private final ArrayDeque<int[]> history=new ArrayDeque<>();
     private final ArrayDeque<int[]> forward=new ArrayDeque<>();
     private final View tail;
+    private final android.util.LruCache<String,int[]> measured=new android.util.LruCache<>(48);
     private float startX,startY;
     private boolean multi;
 
@@ -30,6 +31,10 @@ final class Pages extends ListView {
     @Override protected void onSizeChanged(int w,int h,int oldW,int oldH){
         super.onSizeChanged(w,h,oldW,oldH);
         if(paged)tail.setMinimumHeight(h);
+        if(owner.style!=null&&w>0){
+            int pad=owner.side(w);
+            if(pad!=getPaddingLeft())setPadding(pad,0,pad,0);
+        }
     }
     @Override public boolean dispatchTouchEvent(MotionEvent event){
         if(owner.epoch!=token||owner.locked)return true;
@@ -77,6 +82,7 @@ final class Pages extends ListView {
         canvas.clipRect(0,0,getWidth(),boundary());
         super.dispatchDraw(canvas);canvas.restoreToCount(count);
     }
+    void resetHistory(){history.clear();forward.clear();measured.evictAll();}
     void restore(int[] anchor){
         owner.locked=true;
         setSelectionFromTop(anchor[0],anchor[1]);
@@ -88,6 +94,7 @@ final class Pages extends ListView {
                     owner.anchored=anchor[2]>=0;owner.locked=false;
                     if(owner.anchored)owner.offset=anchor[2];
                     owner.save();
+                    owner.cache.warm(owner);
                 }else if(owner.epoch==token)owner.locked=false;
                 return true;
             }
@@ -105,6 +112,9 @@ final class Pages extends ListView {
             if(history.size()>=64)history.removeFirst();
             history.addLast(here);
             if(!forward.isEmpty()){restore(forward.removeLast());return;}
+            String key=here[0]+"/"+here[1]+"/"+getWidth()+"/"+getHeight()+"/"+cut;
+            int[] cached=measured.get(key);
+            if(cached!=null){restore(cached);return;}
             // At a row boundary ListView may retain a child with bottom == 0.
             // Anchor to the first row that actually contributes to the next page.
             int j=0;
@@ -112,7 +122,7 @@ final class Pages extends ListView {
             int row=here[0]+j;
             if(row>=owner.book.rows.size()){history.removeLast();owner.pageEdge(1);return;}
             int top=j==getChildCount()?0:getChildAt(j).getTop()-cut;
-            restore(new int[]{row,top,-1});return;
+            int[] target={row,top,-1};measured.put(key,target);restore(target);return;
         }else{
             if(history.isEmpty()&&!canScrollVertically(-1)){owner.pageEdge(-1);return;}
             if(forward.size()>=64)forward.removeFirst();
@@ -142,6 +152,6 @@ final class Pages extends ListView {
                 }
             }
         }
-        owner.anchored=false;owner.save();invalidate();
+        owner.anchored=false;owner.save();owner.cache.warm(owner);invalidate();
     }
 }

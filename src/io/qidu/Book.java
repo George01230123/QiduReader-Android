@@ -85,7 +85,7 @@ class Book implements Serializable {
   if(b.encoding==null)try{b.zip=new ZipFile(new File(dir,"raw"));}catch(IOException e){b.close();throw e;}
   return b;
  }
- void close(){try{if(data!=null)data.close();if(zip!=null)zip.close();}catch(Exception ignored){}}
+ synchronized void close(){try{if(data!=null)data.close();if(zip!=null)zip.close();}catch(Exception ignored){}}
  static boolean safeImageDimensions(int width,int height){return width>0&&height>0&&(long)width*height<=20000000L;}
  static int imageSampleSize(int width,int height,int maxWidth,int maxHeight){
   double ratio=Math.max(width/(double)maxWidth,height/(double)maxHeight);int sample=1;
@@ -105,7 +105,7 @@ class Book implements Serializable {
  // Keep a small window over the private UTF-16 file for sequential reads.
  transient byte[] window;
  transient int windowStart,windowEnd;
- String read(int i)throws IOException{
+ synchronized String read(int i)throws IOException{
   Row r=rows.get(i);
   if(window==null)window=new byte[32768];
   if(r.len<=window.length/2){

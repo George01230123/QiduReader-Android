@@ -43,7 +43,7 @@ final class Bookmarks {
         }
     }
     String geometry(View reader){
-        return reader.getWidth()+"/"+reader.getHeight()+"/"+m.size+"/"+m.margin+"/"+m.spacing+"/"+m.getResources().getConfiguration().fontScale;
+        return reader.getWidth()+"/"+reader.getHeight()+"/"+m.style.geometry()+"/"+m.mode()+"/"+m.getResources().getConfiguration().fontScale;
     }
     JSONObject find(int position){
         for(JSONObject mark:items)if(mark.optString("id").equals(m.id)&&mark.optInt("pos",-1)==position)return mark;

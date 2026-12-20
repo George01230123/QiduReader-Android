@@ -1,6 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
 <application android:label="栖读" android:icon="@drawable/icon" android:allowBackup="false" android:theme="@android:style/Theme.Material.Light.NoActionBar">
-<activity android:name=".Main" android:configChanges="orientation|screenSize|keyboardHidden" android:enableOnBackInvokedCallback="false" android:exported="true" android:windowSoftInputMode="adjustNothing">
+<activity android:name=".Main" android:configChanges="orientation|screenSize|keyboardHidden|uiMode" android:enableOnBackInvokedCallback="false" android:exported="true" android:windowSoftInputMode="adjustNothing">
 <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
 </activity></application></manifest>

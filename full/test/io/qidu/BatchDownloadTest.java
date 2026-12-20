@@ -143,4 +143,18 @@ public class BatchDownloadTest {
         }
         for(String key:book.ids)assertTrue(library.cached(key));
     }
+    @Test public void adjacentCacheReadsOnlyLocalChapters()throws Exception{
+        Source source=new Source(new JSONObject(Demo.json));library.saveSource(source,true);
+        String url="https://sample.qidu.invalid/book";
+        Library.Catalog c=new Library.Catalog("雨停以后",url,source.completeRows(url),source.id);
+        library.storeComplete(c);library.prepare(c,2);
+        library.removeSource(source.id);
+        NearbyChapters nearby=new NearbyChapters();
+        nearby.warm(library,c,1);Main.io.submit(()->{}).get(5,TimeUnit.SECONDS);
+        assertFalse(library.cached(c.ids.get(0)));
+        String key=c.ids.get(2);
+        Book ready=nearby.take(key,new File(library.root,key));
+        assertNotNull(ready);assertTrue(ready.read(0).contains("潮汐"));ready.close();
+        nearby.clear();
+    }
 }

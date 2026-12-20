@@ -40,12 +40,32 @@ public class Main extends Activity {
  static final ExecutorService io=Executors.newSingleThreadExecutor();
  int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
  int color(String c){return Color.parseColor(c);}
+ Runnable panelRefresh;
+ ReaderStyle style;
+ ReaderSettings settings;
+ ReaderFonts fonts;
+ ReaderThemes themes;
+ final ReaderLayoutCache cache=new ReaderLayoutCache();
+ int[] palette;
+ String laidOut="",appliedImage="";
+ final Handler layoutHandler=new Handler(Looper.getMainLooper());
+ final Runnable reflow=()->{
+  if(book==null||list==null||isDestroyed())return;
+  reposition(offset);
+ };
  void theme(){
-  night=prefs.getBoolean("night",false);white=prefs.getBoolean("white",false);
-  size=prefs.getInt("size",19);margin=prefs.getInt("margin",18);spacing=prefs.getInt("line",165);
-  paper=color(night?"#1C2122":white?"#FFFFFF":"#F7F3E9");
-  ink=color(night?"#D6D7CD":"#282F2B");accent=color(night?"#9CD6BC":"#225F50");
-  muted=color(night?"#A7ADA9":"#646D65");card=color(night?"#2A3132":white?"#EEF4F1":"#EEE9DC");
+  if(book==null){
+   night=prefs.getBoolean("night",false);white=prefs.getBoolean("white",false);
+   paper=color(night?"#1C2122":white?"#FFFFFF":"#F7F3E9");
+   ink=color(night?"#D6D7CD":"#282F2B");accent=color(night?"#9CD6BC":"#225F50");
+   muted=color(night?"#A7ADA9":"#646D65");card=color(night?"#2A3132":white?"#EEF4F1":"#EEE9DC");
+  }else{
+   palette=themes.colors(style);appliedImage="custom".equals(style.theme)?style.background:"";
+   paper=palette[0];ink=palette[1];accent=palette[5];muted=palette[6];card=palette[7];
+   night=Color.luminance(paper)<.35;white=paper==Color.WHITE;
+   size=style.size;margin=style.margin;spacing=style.line;
+   themes.watch(style,this::refreshColors);
+  }
   getWindow().setStatusBarColor(paper);getWindow().setNavigationBarColor(paper);
   getWindow().getDecorView().setSystemUiVisibility(night?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
  }
@@ -71,11 +91,14 @@ public class Main extends Activity {
  boolean firstDisplay=true;
  public void onCreate(Bundle state){
   super.onCreate(state);prefs=getSharedPreferences("reader",0);root=new File(getFilesDir(),"books");root.mkdirs();
+  settings=new ReaderSettings(prefs);fonts=new ReaderFonts(this);themes=new ReaderThemes(this);
+  style=settings.load(null);
   io.execute(()->{File[] fs=root.listFiles();if(fs!=null)for(File f:fs)if(f.getName().startsWith("tmp"))remove(f);});
   shelf();
  }
  void remove(File dir){File[] files=dir.listFiles();if(files!=null)for(File f:files)f.delete();dir.delete();}
  void shelf(){
+  layoutHandler.removeCallbacks(reflow);cache.clear();themes.watch(null,null);panelRefresh=null;
   save();epoch++;if(book!=null)book.close();book=null;marks=null;pendingBookmark=null;chapterLabel=percentLabel=null;taps=null;list=null;id=null;back=-1;footnote=false;locked=false;busy=false;
   prefs.edit().remove("active").commit();screen();
   LinearLayout body=box(false);body.setPadding(dp(22),dp(24),dp(22),dp(20));
@@ -174,7 +197,10 @@ public class Main extends Activity {
   }finally{remove(tmp);}
  }
  protected void onActivityResult(int req,int result,Intent data){
-  super.onActivityResult(req,result,data);if(result!=RESULT_OK||data==null||req!=7)return;
+  super.onActivityResult(req,result,data);
+  if(req==83){fonts.result(req,result,data);return;}
+  if(req>=84&&req<=86){themes.result(req,result,data);return;}
+  if(result!=RESULT_OK||data==null||req!=7)return;
   ArrayList<Uri> uris=new ArrayList<>();ClipData clip=data.getClipData();
   if(clip!=null)for(int i=0;i<clip.getItemCount();i++)uris.add(clip.getItemAt(i).getUri());else if(data.getData()!=null)uris.add(data.getData());
   waiting("正在导入并建立目录…");
@@ -201,11 +227,12 @@ public class Main extends Activity {
   back=current();footnote=false;pendingBookmark=mark;render(mark.optInt("pos"));
  }
  File bookDir(String k){return new File(root,k);}
+ Book openBook(String key)throws Exception{return Book.open(bookDir(key));}
  void open(String k){
   if(busy)return;waiting("正在打开…");prefs.edit().remove("active").commit();
   io.execute(()->{
    try{
-    Book b=Book.open(bookDir(k));
+    Book b=openBook(k);
     runOnUiThread(()->{
      if(isDestroyed()){b.close();return;}
      busy=false;book=b;id=k;offset=prefs.getInt(k+"pos",0);
@@ -255,9 +282,17 @@ public class Main extends Activity {
   e.apply();last=SystemClock.uptimeMillis();
  }
  protected void onPause(){save();super.onPause();}
- protected void onDestroy(){epoch++;if(panel!=null)panel.dismiss();if(book!=null)book.close();super.onDestroy();}
+ protected void onResume(){super.onResume();if(themes!=null)themes.update();}
+ protected void onDestroy(){layoutHandler.removeCallbacksAndMessages(null);cache.clear();themes.close();epoch++;if(panel!=null)panel.dismiss();if(book!=null)book.close();super.onDestroy();}
  public void onBackPressed(){if(busy)return;if(footnote&&back>=0){goBack();return;}if(book!=null)shelf();else super.onBackPressed();}
- public void onConfigurationChanged(Configuration c){super.onConfigurationChanged(c);if(book!=null&&!busy){save();if(panel!=null)panel.dismiss();render(offset);}}
+ public void onConfigurationChanged(Configuration c){
+  super.onConfigurationChanged(c);
+  if(book==null||busy)return;
+  if(viewportWidth==c.screenWidthDp&&viewportHeight==c.screenHeightDp){
+   themes.update();return;
+  }
+  save();closePanel();render(offset);
+ }
 
  // Reserve the image's space before decoding so text below stays anchored.
  View illustration(String path,View recycled,int token){
@@ -275,7 +310,7 @@ public class Main extends Activity {
    if(!Book.safeImageDimensions(opts.outWidth,opts.outHeight)){
     frame.addView(label("插图尺寸超限或格式不支持",14,muted));return frame;
    }
-   int w=Math.max(1,list.getWidth()-2*dp(margin));
+   int w=contentWidth();
    int h=Math.min(getResources().getDisplayMetrics().heightPixels*2,
        Math.max(1,Math.round((float)w*opts.outHeight/opts.outWidth)));
    opts.inSampleSize=Book.imageSampleSize(opts.outWidth,opts.outHeight,w,h);
@@ -298,6 +333,12 @@ public class Main extends Activity {
   return frame;
  }
  void render(int target){
+  layoutHandler.removeCallbacks(reflow);
+  viewportWidth=getResources().getConfiguration().screenWidthDp;viewportHeight=getResources().getConfiguration().screenHeightDp;
+  style=settings.load(bookmarkGroup());
+  laidOut=style.geometry();
+  cache.reset(book,layoutKey());
+
   final org.json.JSONObject restore=pendingBookmark;pendingBookmark=null;
   final int selected=book.find(target);
   if(selected<0){toast("位置无效");return;}
@@ -305,11 +346,18 @@ public class Main extends Activity {
   screen();
   final boolean paging=mode()==2;
   final Pages pages=new Pages(this,token,paging);
-  list=pages;list.setDivider(null);list.setVerticalScrollBarEnabled(false);list.setBackgroundColor(paper);list.setPadding(dp(margin),0,dp(margin),0);list.setOnScrollListener(new AbsListView.OnScrollListener(){public void onScrollStateChanged(AbsListView v,int state){if(v!=list||locked)return;moving=state!=SCROLL_STATE_IDLE;if(!moving)save();}public void onScroll(AbsListView v,int a,int b,int c){if(v==list&&moving&&!locked&&SystemClock.uptimeMillis()-last>2500)save();}});
+  list=pages;list.setDivider(null);list.setVerticalScrollBarEnabled(false);list.setBackgroundColor(Color.TRANSPARENT);list.setOnScrollListener(new AbsListView.OnScrollListener(){public void onScrollStateChanged(AbsListView v,int state){if(v!=list||locked)return;moving=state!=SCROLL_STATE_IDLE;if(!moving){save();cache.warm(Main.this);}}public void onScroll(AbsListView v,int a,int b,int c){if(v==list&&moving&&!locked&&SystemClock.uptimeMillis()-last>2500)save();}});
   list.setSelector(new ColorDrawable(Color.TRANSPARENT));
   taps=new GestureDetector(this,new GestureDetector.SimpleOnGestureListener(){
    boolean stop;
    public boolean onDown(MotionEvent e){stop=moving;return true;}
+   public void onLongPress(MotionEvent e){
+    if(stop||moving||locked||epoch!=token)return;
+    int pos=list.pointToPosition((int)e.getX(),(int)e.getY());
+    if(pos<0||pos>=book.rows.size())return;
+    View child=list.getChildAt(pos-list.getFirstVisiblePosition());
+    if(child instanceof TextView)selectText((TextView)child,e.getX()-child.getLeft(),e.getY()-child.getTop());
+   }
    public boolean onSingleTapUp(MotionEvent e){
     if(stop||locked||epoch!=token)return false;
     int row=list.pointToPosition((int)e.getX(),(int)e.getY());
@@ -356,18 +404,13 @@ public class Main extends Activity {
    public View getView(int p,View old,ViewGroup parent){
     Book.Row r=book.rows.get(p);
     if(r.image!=null)return illustration(r.image,old,token);
-    TextView t=(TextView)old;
-    if(t==null){
-     t=new TextView(Main.this);
-     t.setBreakStrategy(Layout.BREAK_STRATEGY_SIMPLE);
-     t.setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE);
-     t.setTextColor(ink);t.setTextSize(r.level>0?size+2:size);
-     t.setTypeface(r.level>0?Typeface.DEFAULT_BOLD:Typeface.DEFAULT);
-     t.setLineSpacing(0,spacing/125f);t.setIncludeFontPadding(true);
-     t.setPadding(0,dp(r.level>0?20:6),0,dp(r.level>0?10:6));
-    }
+    TextView t=old==null?new TextView(Main.this):(TextView)old;
+    int width=contentWidth();
+    ReaderTypography.bind(Main.this,t,r.level>0,width);
     t.scrollTo(0,0);
-    try{String raw=book.read(p);if(book.encoding!=null&&raw.endsWith("\n"))raw=raw.substring(0,raw.length()-(raw.endsWith("\r\n")?2:1));
+    try{
+    cache.width(width);
+    CharSequence raw=cache.text(book,p,r.level>0?0:ReaderTypography.indent(Main.this,t,width),r.level>0?0:dp(style.paragraph));
     if(r.marks==null||r.marks.isEmpty()){
      if(t.getMovementMethod()!=null)t.setMovementMethod(null);
      t.setClickable(false);t.setLongClickable(false);t.setFocusable(false);
@@ -376,7 +419,7 @@ public class Main extends Activity {
     SpannableString text=new SpannableString(raw);if(r.marks!=null)for(Book.Mark m:r.marks){int a=Math.max(0,Math.min(raw.length(),m.a)),b=Math.max(a,Math.min(raw.length(),m.b));if(b<=a)continue;if(m.type.equals("em")||m.type.equals("i"))text.setSpan(new StyleSpan(Typeface.ITALIC),a,b,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);else if(m.type.equals("b")||m.type.equals("strong"))text.setSpan(new StyleSpan(Typeface.BOLD),a,b,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);else if(m.type.startsWith("@")){String target=m.type.substring(1);text.setSpan(new ClickableSpan(){public void onClick(View v){Integer row=book.links.get(target);if(row==null||row<0||row>=book.rows.size()){toast("无法定位该链接");return;}footnote=true;back=current();saveAt(back);render(book.rows.get(row).start);}public void updateDrawState(android.text.TextPaint paint){paint.setColor(accent);paint.setUnderlineText(true);}},a,b,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);}}t.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());t.setText(text);}catch(Exception e){t.setText("读取失败");}return t;}
   });
   final ListView reader=list;
-  FrameLayout surface=new FrameLayout(this);surface.addView(reader,-1,-1);
+  FrameLayout surface=new FrameLayout(this);themes.apply(surface,style);surface.addView(reader,-1,-1);configureViewport();
   marks=new Bookmarks(this);
   LinearLayout bookmarkBar=box(true);bookmarkBar.setPadding(dp(margin),0,dp(8),0);
   TextView caption=label("书签",12,muted);
@@ -393,11 +436,46 @@ public class Main extends Activity {
   percentLabel=label("",12,muted);bar.addView(percentLabel);
   TextView settings=action("菜单",this::menu);settings.setTextSize(14);bar.addView(settings,-2,-1);
   page.addView(bar,-1,dp(paging?34:42));
+  locate(target,restore,reader,token,paging);
+ }
+ String layoutKey(){
+  return laidOut+"/"+getResources().getConfiguration().fontScale+"/"+getResources().getDisplayMetrics().widthPixels+"/"+getResources().getDisplayMetrics().heightPixels+"/"+mode();
+ }
+ int contentWidth(){
+  int width=list!=null?list.getWidth():0;
+  if(width<=0)width=getResources().getDisplayMetrics().widthPixels;
+  return Math.max(1,width-(list==null?0:list.getPaddingLeft()+list.getPaddingRight()));
+ }
+ int side(int width){
+  int min=Math.min(width,Math.max(dp(100),Math.round(size*getResources().getDisplayMetrics().scaledDensity*4)));
+  return Math.max(0,Math.min((width-min)/2,dp(margin)+Math.max(0,width-2*dp(margin))*(100-style.width)/200));
+ }
+ void configureViewport(){
+  int width=list.getWidth()>0?list.getWidth():getResources().getDisplayMetrics().widthPixels;
+  int pad=side(width);
+  list.setPadding(pad,0,pad,0);
+  FrameLayout.LayoutParams lp=(FrameLayout.LayoutParams)list.getLayoutParams();
+  int h=page.getHeight()>0?page.getHeight():getResources().getDisplayMetrics().heightPixels;
+  lp.topMargin=lp.bottomMargin=Math.min(dp(style.vertical),Math.max(0,(h-dp(214))/2));
+  list.setLayoutParams(lp);
+ }
+ int layoutRevision,viewportWidth,viewportHeight;
+ void reposition(int target){
+  if(book.find(target)<0)return;
+  locked=true;anchored=false;moving=false;
+  laidOut=style.geometry();cache.reset(book,layoutKey());
+  configureViewport();
+  ((Pages)list).resetHistory();
+  list.invalidateViews();
+  locate(target,null,list,epoch,mode()==2);
+ }
+ void locate(int target,org.json.JSONObject restore,ListView reader,int token,boolean paging){
+  final int selected=book.find(target),revision=++layoutRevision;
   // Wait for real dimensions, including the resize when the keyboard closes.
   reader.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener(){
    int attempts,previousWidth=-1;
    public boolean onPreDraw(){
-    if(epoch!=token){reader.getViewTreeObserver().removeOnPreDrawListener(this);return true;}
+    if(epoch!=token||revision!=layoutRevision){reader.getViewTreeObserver().removeOnPreDrawListener(this);return true;}
     int available=reader.getWidth()-reader.getPaddingLeft()-reader.getPaddingRight();
     boolean shown=reader.getChildCount()>0&&reader.getFirstVisiblePosition()<=selected&&reader.getLastVisiblePosition()>=selected;
     if(available>0&&reader.getHeight()>0&&attempts<5&&(!shown||previousWidth!=available)){
@@ -410,9 +488,12 @@ public class Main extends Activity {
      else if(inner>0){
       View probe=reader.getAdapter().getView(selected,null,reader);
       if(probe instanceof TextView){
-       probe.measure(View.MeasureSpec.makeMeasureSpec(available,View.MeasureSpec.EXACTLY),0);
        TextView text=(TextView)probe;
-       Layout layout=text.getLayout();
+       Layout layout=cache.layout(selected,available-text.getPaddingLeft());
+       if(layout==null){
+        probe.measure(View.MeasureSpec.makeMeasureSpec(available,View.MeasureSpec.EXACTLY),0);
+        layout=text.getLayout();
+       }
        shift=layout.getLineTop(layout.getLineForOffset(Math.min(inner,text.length())))+(paging?text.getTotalPaddingTop():0);
       }
      }
@@ -424,7 +505,7 @@ public class Main extends Activity {
     reader.getViewTreeObserver().removeOnPreDrawListener(this);
     if(!shown){shelf();toast("未定位到正文，保留原进度");return true;}
     anchorIndex=reader.getFirstVisiblePosition();anchorTop=reader.getChildAt(0).getTop();anchored=true;
-    offset=target;locked=false;saveAt(target);
+    offset=target;locked=false;saveAt(target);cache.warm(Main.this);
     if(firstDisplay){firstDisplay=false;reader.post(()->{if(epoch==token)reportFullyDrawn();});}
     return true;
    }
@@ -482,12 +563,15 @@ public class Main extends Activity {
   weight(options,action("翻页",this::chooseMode));
 
   weight(options,action(night?"日间":"夜间",()->{
-   prefs.edit().putBoolean("night",!night).apply();closePanel();render(offset);
+   if(!night)prefs.edit().putString("lastDay",style.theme).apply();
+   style.theme=night?prefs.getString("lastDay","paper"):"night";
+   if(night&&Color.luminance(ReaderThemes.palette(style,style.theme)[0])<.35)style.theme="paper";
+   style.auto="off";closePanel();styleChanged();
   }));
 
   ScrollView wrap=new ScrollView(this);wrap.addView(l);showSheet(wrap,-2);
  }
- void closePanel(){if(panel!=null){panel.dismiss();panel=null;}}
+ void closePanel(){panelRefresh=null;if(panel!=null){panel.dismiss();panel=null;}}
  void showSheet(View content,int height){
   panel=new Dialog(this);panel.setContentView(content);
   panel.setOnDismissListener(d->{if(panel==d)panel=null;});
@@ -495,37 +579,87 @@ public class Main extends Activity {
   w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
   panel.show();w.setLayout(-1,height);
  }
- void change(String key,int n){
-  prefs.edit().putInt(key,n).apply();render(offset);
- }
- void control(LinearLayout container,String title,String key,int initial,int min,int max,int step){
-  LinearLayout row=box(true);container.addView(row,-1,dp(50));weight(row,label(title,16,ink));
-  TextView val=label("",15,ink);val.setGravity(17);
-  int[] value={initial};
-  Runnable update=()->val.setText(key.equals("line")?String.format(Locale.ROOT,"%.2f",value[0]/100f):String.valueOf(value[0]));
-  update.run();
-  row.addView(action("－",()->{value[0]=Math.max(min,value[0]-step);update.run();change(key,value[0]);}));
-  row.addView(val,dp(55),-1);
-  row.addView(action("＋",()->{value[0]=Math.min(max,value[0]+step);update.run();change(key,value[0]);}));
- }
  void typography(){
-  closePanel();LinearLayout l=box(false);l.setPadding(dp(22),dp(10),dp(22),dp(10));
-  LinearLayout head=box(true);weight(head,label("字号与排版",18,ink));head.addView(action("恢复默认",()->{
-   prefs.edit().remove("size").remove("margin").remove("line").remove("white").apply();closePanel();render(offset);typography();
-  }));l.addView(head);
-  control(l,"字号","size",size,14,34,1);control(l,"行距","line",spacing,130,220,5);control(l,"左右边距","margin",margin,8,42,2);
-  LinearLayout colors=box(true);l.addView(colors);
-  for(String colorName:new String[]{"纸色","纯白","夜间"}){
-   TextView option=action(colorName,()->{
-    SharedPreferences.Editor ed=prefs.edit().putBoolean("night",colorName.equals("夜间"));
-    if(!colorName.equals("夜间"))ed.putBoolean("white",colorName.equals("纯白"));
-    ed.apply();closePanel();render(offset);
-   });
-   if(colorName.equals(night?"夜间":white?"纯白":"纸色"))round(option,card,18);
-   weight(colors,option);
+  if(!locked){offset=current();saveAt(offset);}
+  new ReaderStylePanel(this).show();
+ }
+ void styleChanged(){
+  if(book==null||list==null)return;
+  settings.save(bookmarkGroup(),style);
+  // The saved offset predates the first slider callback. Do not sample transitional lines.
+  if(!Arrays.equals(palette,themes.colors(style))||"custom".equals(style.theme)||!appliedImage.isEmpty())refreshColors();
+  else{size=style.size;margin=style.margin;spacing=style.line;themes.watch(style,this::refreshColors);}
+  layoutHandler.removeCallbacks(reflow);
+  if(!laidOut.equals(style.geometry()))layoutHandler.postDelayed(reflow,40);
+ }
+ void refreshColors(){
+  if(book==null||list==null)return;
+  theme();page.setBackgroundColor(paper);if(list.getParent() instanceof View)themes.apply((View)list.getParent(),style);
+  for(int i=0;i<list.getChildCount();i++){
+   int index=i+list.getFirstVisiblePosition();
+   if(index>=book.rows.size())continue;
+   View v=list.getChildAt(i);
+   if(v instanceof TextView){
+    TextView t=(TextView)v;t.setTextColor(book.rows.get(index).level>0?palette[2]:ink);
+    t.setHighlightColor(palette[4]);t.invalidate();
+   }
   }
-  ScrollView wrap=new ScrollView(this);wrap.addView(l);showSheet(wrap,-2);
-  panel.getWindow().setDimAmount(.08f);
+  if(panelRefresh!=null)panelRefresh.run();
+  marks.ribbon.invalidate();
+  for(int j:new int[]{0,2}){
+   LinearLayout bar=(LinearLayout)page.getChildAt(j);
+   if(bar==null)continue;
+   for(int k=0;k<bar.getChildCount();k++){
+    View v=bar.getChildAt(k);
+    if(v instanceof TextView)((TextView)v).setTextColor(j==2&&k==2?accent:muted);
+    else v.invalidate();
+   }
+  }
+ }
+ void preview(LinearLayout area){
+  themes.apply(area,style);
+  int width=area.getWidth()>0?area.getWidth():Math.max(dp(100),getResources().getDisplayMetrics().widthPixels-dp(28));
+  int x=side(width),y=dp(style.vertical);
+  area.setPadding(x,y,x,y);
+  TextView heading=new TextView(this),body=new TextView(this);
+  ReaderTypography.bind(this,heading,true,width-2*x);
+  heading.setPadding(0,dp(3),0,dp(3));heading.setText("山间来信");
+  ReaderTypography.bind(this,body,false,width-2*x);
+  body.setText(ReaderTypography.format("风穿过松林，灯火初明。\n翻开书页，故事从这里开始。",false,ReaderTypography.indent(this,body,width-2*x),dp(style.paragraph)));
+  area.addView(heading,-1,-2);area.addView(body,-1,-2);
+ }
+ void selectText(TextView source,float x,float y){
+  String text=source.getText().toString();if(text.isEmpty())return;
+  save();
+  int index=Math.max(0,Math.min(text.length()-1,source.getOffsetForPosition(x,y)));
+  TextView copy=new ReaderSelection(this,palette[3]);
+  copy.setTextColor(ink);copy.setTextSize(size);copy.setTypeface(source.getTypeface());copy.setHighlightColor(palette[4]);
+  copy.setTextIsSelectable(true);copy.setText(text,TextView.BufferType.SPANNABLE);
+  copy.setPadding(dp(18),dp(14),dp(18),dp(18));
+  LinearLayout sheet=box(false);
+  LinearLayout head=box(true);weight(head,label("拖动选择正文",15,muted));
+  head.addView(action("复制",()->{
+   int start=copy.getSelectionStart(),end=copy.getSelectionEnd();
+   if(start<0||end<0||start==end){toast("请先选择文字");return;}
+   getSystemService(android.content.ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("栖读",text.substring(Math.min(start,end),Math.max(start,end))));
+   closePanel();
+  }));
+  head.addView(action("完成",this::closePanel));sheet.addView(head);
+  ScrollView scroll=new ScrollView(this);scroll.addView(copy);sheet.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+  showSheet(sheet,Math.round(getWindow().getDecorView().getHeight()*.6f));
+  copy.post(()->{
+   copy.requestFocus();
+   int begin=index>0&&Character.isLowSurrogate(text.charAt(index))?index-1:index;
+   Selection.setSelection((Spannable)copy.getText(),begin,text.offsetByCodePoints(begin,1));
+   if(copy.getLayout()!=null)scroll.scrollTo(0,Math.max(0,copy.getLayout().getLineTop(copy.getLayout().getLineForOffset(begin))-dp(40)));
+  });
+ }
+ @Override public void onTrimMemory(int level){
+  super.onTrimMemory(level);
+  if(level>=TRIM_MEMORY_RUNNING_LOW){
+   cache.clear();if(book!=null)cache.reset(book,layoutKey());
+   if(themes!=null)themes.trim();
+  }
  }
  void toc(){
   closePanel();LinearLayout l=box(false);l.setGravity(Gravity.TOP);l.setPadding(dp(18),dp(14),dp(18),dp(10));
