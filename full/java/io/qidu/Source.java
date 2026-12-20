@@ -47,23 +47,29 @@ final class Source {
             throw new Invalid("只允许同域名的 HTTPS 链接（443 端口）");
         return u.newBuilder().fragment(null).build();
     }
+    static CallGroup currentGroup(){return CALL_GROUP.get();}
+    static boolean mapped(byte[] b){
+        if(b.length!=16||b[10]!=-1||b[11]!=-1)return false;
+        for(int i=0;i<10;i++)if(b[i]!=0)return false;
+        return true;
+    }
     static boolean allowed(InetAddress a){
+        if(mapped(a.getAddress())){
+            try{return allowed(InetAddress.getByAddress(Arrays.copyOfRange(a.getAddress(),12,16)));}
+            catch(UnknownHostException invalid){return false;}
+        }
         if(a.isAnyLocalAddress()||a.isLoopbackAddress()||a.isSiteLocalAddress()
             ||a.isLinkLocalAddress()||a.isMulticastAddress())return false;
         byte[] b=a.getAddress();int x=b[0]&255,y=b[1]&255;
         if(b.length==16){
             int prefix=((b[2]&255)<<8)|(b[3]&255);
-            return (x&224)==32 && !(x==32&&(y==2||y==1&&(prefix<512||prefix==0xdb8)));
+            return (x&224)==32 && !(x==63&&y==255&&prefix<4096) && !(x==63&&y==254) && !(x==32&&(y==2||y==1&&(prefix<512||prefix==0xdb8)));
         }
         return x!=0&&x<224&&!(x==100&&y>=64&&y<128)&&!(x==198&&(y==18||y==19))
-            &&!(x==192&&(y==0||y==88&&(b[2]&255)==99))&&!(x==198&&y==51&&(b[2]&255)==100)&&!(x==203&&y==0&&(b[2]&255)==113);
+            &&!(x==192&&(y==0&&(b[2]==0||b[2]==2)||y==88&&(b[2]&255)==99))&&!(x==198&&y==51&&(b[2]&255)==100)&&!(x==203&&y==0&&(b[2]&255)==113);
     }
     static final OkHttpClient client=new OkHttpClient.Builder()
-        .proxy(Proxy.NO_PROXY).dns(host->{
-            List<InetAddress> addresses=Dns.SYSTEM.lookup(host);
-            for(InetAddress a:addresses)if(!allowed(a))throw new UnknownHostException("非公网地址");
-            return addresses;
-        }).protocols(Collections.singletonList(Protocol.HTTP_1_1))
+        .proxy(Proxy.NO_PROXY).dns(host->Repository.filter(Dns.SYSTEM.lookup(host),null)).protocols(Collections.singletonList(Protocol.HTTP_1_1))
         .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
         .callTimeout(14,TimeUnit.SECONDS).connectTimeout(6,TimeUnit.SECONDS).build();
 

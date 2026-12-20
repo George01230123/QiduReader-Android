@@ -155,13 +155,14 @@ public final class FullMain extends Main {
         }
     }
     void fail(Exception e){
-        String message=e instanceof Source.Invalid?e.getMessage():
-            e instanceof JSONException?"书源 JSON 格式不正确，或缺少必需字段":
-            e instanceof java.net.UnknownHostException?"无法解析域名或目标为非公网地址":
-            e instanceof java.io.InterruptedIOException?"请求超时，请稍后重试":
-            "无法读取数据，请检查网络、证书或文件";
-        if(!isDestroyed()&&!isFinishing())new AlertDialog.Builder(this).setTitle("未能完成").setMessage(message)
-            .setPositiveButton("知道了",null).show();
+        String message=Repository.explain(e);
+        if(isDestroyed()||isFinishing())return;
+        AlertDialog.Builder alert=new AlertDialog.Builder(this).setTitle("未能完成").setMessage(message)
+            .setPositiveButton("知道了",null);
+        if(e instanceof Repository.Failure)alert.setNeutralButton("诊断详情",(d,i)->
+            new AlertDialog.Builder(this).setTitle("本次请求 · 链接可能含私密参数，请勿直接分享")
+                .setMessage(((Repository.Failure)e).details).setPositiveButton("关闭",null).show());
+        alert.show();
     }
     <T>void run(String title,Job<T> work,Done<T> done){
         closePanel();
@@ -291,13 +292,14 @@ public final class FullMain extends Main {
             .setType("application/json").putExtra(Intent.EXTRA_TITLE,"qidu-sources.json");
         startActivityForResult(save,72);
     }
+    Repository repository(){return new Repository(okhttp3.Dns.SYSTEM,getSystemService(android.net.ConnectivityManager.class));}
     void repositories(){
         LinearLayout l=sheet("书源仓库");
         l.addView(label("保存 HTTPS JSON 仓库地址。更新时会先检查内容，再由你确认导入。",14,ink));
         EditText address=entry("仓库 JSON 的 HTTPS 地址");l.addView(address);
         l.addView(button("添加仓库",()->{
             try{
-                String url=Source.url(address.getText().toString().trim(),null).toString();
+                String url=Repository.address(address.getText().toString().trim()).toString();
                 Set<String> repos=new LinkedHashSet<>(library.db.getStringSet("sourceRepos",Collections.emptySet()));
                 if(repos.contains(url)){toast("这个仓库已添加");return;}
                 if(repos.size()>=20)throw new Source.Invalid("最多保存 20 个仓库地址");
@@ -311,7 +313,7 @@ public final class FullMain extends Main {
             weight(row,label(HttpUrl.get(url).host(),14,ink));
             row.addView(action("更新",()->new AlertDialog.Builder(this).setTitle("读取书源仓库？")
                 .setMessage("将从 "+HttpUrl.get(url).host()+" 下载 JSON。下载内容不会自动执行脚本，也不会自动保存。")
-                .setNegativeButton("取消",null).setPositiveButton("继续",(d,w)->run("读取书源仓库",()->Source.fetch(Source.url(url,null),SOURCE_FILE_LIMIT),this::parse)).show()));
+                .setNegativeButton("取消",null).setPositiveButton("继续",(d,w)->run("读取书源仓库",()->review(repository().load(url)),Runnable::run)).show()));
             row.addView(action("移除",()->{
                 Set<String> next=new LinkedHashSet<>(library.db.getStringSet("sourceRepos",Collections.emptySet()));next.remove(url);
                 library.db.edit().putStringSet("sourceRepos",next).apply();repositories();
@@ -326,10 +328,10 @@ public final class FullMain extends Main {
             String s=input.getText().toString().trim();
             if(s.startsWith("{")||s.startsWith("[")){parse(s);return;}
             try{
-                HttpUrl u=Source.url(s,null);
+                HttpUrl u=Repository.address(s);
                 new AlertDialog.Builder(this).setTitle("从 "+u.host()+" 获取规则？")
                     .setMessage("仅下载这一次，不自动订阅。").setNegativeButton("取消",null)
-                    .setPositiveButton("继续",(d,i)->run("下载规则",()->Source.fetch(u,SOURCE_FILE_LIMIT),this::parse)).show();
+                    .setPositiveButton("继续",(d,i)->run("下载规则",()->review(repository().load(s)),Runnable::run)).show();
             }catch(Exception e){fail(e);}
         }));displaySheet(l);
     }
@@ -354,6 +356,13 @@ public final class FullMain extends Main {
                 catch(Exception e){if(reason.isEmpty())reason=e instanceof Source.Invalid?e.getMessage():"缺少必需字段";}
             }
             if(good.isEmpty())throw new Source.Invalid(reason);
+            return review(good,a.length(),reason);
+        },Runnable::run);
+    }
+    Runnable review(RuleStream.Result result)throws Exception{
+        return review(result.good,result.total,result.reason);
+    }
+    Runnable review(Map<String,Source> good,int scanned,String reason)throws Exception{
             long total=library.sourceCount();
             StringBuilder msg=new StringBuilder("启用后，搜索词和阅读请求会发送至所选网站。\n");
             for(Source s:good.values()){
@@ -363,12 +372,11 @@ public final class FullMain extends Main {
                     .append(" · ").append(s.host).append("\n");
             }
             if(total>Library.MAX_SOURCES)throw new Source.Invalid("最多保存 "+Library.MAX_SOURCES+" 个书源");
-            if(good.size()<a.length())msg.append("\n跳过重复或不支持的规则 ").append(a.length()-good.size()).append(" 条 ").append(reason);
+            if(good.size()<scanned)msg.append("\n跳过重复、超限或不支持的规则 ").append(scanned-good.size()).append(" 条 ").append(reason);
             return (Runnable)()->new AlertDialog.Builder(this).setTitle("导入 "+good.size()+" 个书源？")
                 .setMessage(msg).setNegativeButton("取消",null).setPositiveButton("导入",(d,i)->{
                     run("保存书源",()->{library.saveSources(good.values(),true);return good.size();},count->{toast("已保存 "+count+" 个书源");manage();});
                 }).show();
-        },Runnable::run);
     }
     String lastQuery="";
     void search(){
