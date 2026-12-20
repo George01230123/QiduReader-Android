@@ -10,6 +10,8 @@ import android.util.AtomicFile;
 import org.json.*;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.security.*;
 import java.util.*;
 
@@ -291,7 +293,7 @@ final class Library implements AutoCloseable {
                 }
                 if(count++>=MAX_DOWNLOAD_TASKS)throw new Source.Invalid("下载历史已达到 "+MAX_DOWNLOAD_TASKS+" 条，请先清理已完成任务");
                 sourceDb.execSQL("INSERT INTO chapter_downloads(chapter_id,catalog_id,book_title,chapter_title,state,attempts,error,created,updated,host,ordinal) VALUES(?,?,?,?,?,0,'',?,?,?,?)",
-                    new Object[]{id,catalog.id,catalog.title,catalog.name(index),DOWNLOAD_QUEUED,now,now,catalog.host,index});
+                    new Object[]{id,catalog.id,catalog.title,catalog.name(index),DOWNLOAD_QUEUED,now,now,catalog.rows.getJSONObject(index).optString("originHost",catalog.host),index});
                 existing.put(id,DOWNLOAD_QUEUED);added++;
             }
             sourceDb.setTransactionSuccessful();
@@ -393,7 +395,8 @@ final class Library implements AutoCloseable {
     static class Catalog {
         final String id,title,host,url,sourceId;
         final JSONArray rows;
-        String cover="",author="";
+        String cover="",author="",inspection="";
+        Catalog report(String value){inspection=value;return this;}
         final Map<String,Integer> positions=new HashMap<>();
         Catalog metadata(String cover,String author){this.cover=cover;this.author=author;return this;}
         final ArrayList<String> ids=new ArrayList<>();
@@ -424,7 +427,7 @@ final class Library implements AutoCloseable {
         if(known!=null)return known;
         AtomicFile f=new AtomicFile(new File(root,id+".json"));
         JSONObject o=new JSONObject(new String(f.readFully(),StandardCharsets.UTF_8));
-        return remember(new Catalog(o.getString("name"),o.getString("url"),o.getJSONArray("rows"),o.optString("sourceId",""),id).metadata(o.optString("cover"),o.optString("author")));
+        return remember(new Catalog(o.getString("name"),o.getString("url"),o.getJSONArray("rows"),o.optString("sourceId",""),id).metadata(o.optString("cover"),o.optString("author")).report(o.optString("inspection")));
     }
     Catalog findCatalog(String url,String sourceId)throws Exception{
         if(sourceId.isEmpty())return null;
@@ -443,16 +446,20 @@ final class Library implements AutoCloseable {
         return null;
     }
     synchronized void store(Catalog c)throws Exception{
-        byte[] data=new JSONObject().put("cover",c.cover).put("author",c.author).put("name",c.title).put("url",c.url).put("rows",c.rows).put("sourceId",c.sourceId)
+        byte[] data=new JSONObject().put("inspection",c.inspection).put("cover",c.cover).put("author",c.author).put("name",c.title).put("url",c.url).put("rows",c.rows).put("sourceId",c.sourceId)
             .toString().getBytes(StandardCharsets.UTF_8);
         space(data.length);
         if(data.length>8*1024*1024)throw new Source.Invalid("目录或缓存过大，请先清理在线书架");
         File target=new File(root,c.id+".json");
         long delta=data.length-target.length();
-        AtomicFile file=new AtomicFile(target);
-        FileOutputStream stream=file.startWrite();
-        try{stream.write(data);file.finishWrite(stream);}
-        catch(IOException e){file.failWrite(stream);throw e;}
+        // Keep the previous snapshot intact and surface a failed replacement to the caller.
+        File next=new File(root,c.id+".json.new");
+        try{
+            try(FileOutputStream stream=new FileOutputStream(next)){
+                stream.write(data);stream.getFD().sync();
+            }
+            Files.move(next.toPath(),target.toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
+        }finally{next.delete();}
         occupied+=delta;remember(c);
         db.edit().putString("title:"+c.id,c.title).putString("host:"+c.id,c.host)
             .putLong("time:"+c.id,System.currentTimeMillis()).apply();
@@ -547,16 +554,25 @@ final class Library implements AutoCloseable {
     private final Object[] locks=new Object[64];
     {Arrays.setAll(locks,i->new Object());}
     private Object lock(String id){return locks[id.hashCode()&63];}
+    Source chapterSource(Catalog c,int index)throws Exception{
+        JSONObject row=c.rows.getJSONObject(index);
+        String origin=row.optString("originSource");
+        if(origin.isEmpty())return sourceForCatalog(c);
+        Source source=source(origin);
+        Source.url(row.getString("url"),source.host);
+        if(!source.host.equals(row.optString("originHost")))throw new Source.Invalid("补章书源已变更");
+        return source;
+    }
     String prepare(Catalog c,int index)throws Exception{return prepareForDownload(c,index,null);}
     String prepareForDownload(Catalog c,int index,String taskId)throws Exception{
         String k=c.ids.get(index);
         synchronized(lock(k)){
             if(!cached(k)){
                 if(taskId!=null&&!downloadTaskActive(taskId))throw new InterruptedIOException();
-                Source source=sourceForCatalog(c);
+                Source source=chapterSource(c,index);
                 String address=c.rows.getJSONObject(index).getString("url");
-                String text=taskId==null?source.text(address):source.downloadText(address);
-                saveChapter(c,index,taskId,text,c.sourceId,false);
+                String text=taskId==null&&!c.rows.getJSONObject(index).has("originSource")?source.text(address):source.downloadText(address);
+                saveChapter(c,index,taskId,text,source.id,false);
             }
         }
         return k;
@@ -570,8 +586,9 @@ final class Library implements AutoCloseable {
             Catalog from=task.alternate.isEmpty()?c:load(task.alternate);
             int pos=from==c?index:match(c,index,from);
             synchronized(this){space(1024*1024);}
-            String text=sourceForCatalog(from).downloadText(from.rows.getJSONObject(pos).getString("url"));
-            return saveChapter(c,index,task.id,text,from.sourceId,task.replace);
+            Source actual=chapterSource(from,pos);
+            String text=actual.downloadText(from.rows.getJSONObject(pos).getString("url"));
+            return saveChapter(c,index,task.id,text,actual.id,task.replace);
         }
     }
     synchronized long saveChapter(Catalog c,int index,String taskId,String text,String sourceId,boolean replace)throws Exception{
@@ -579,9 +596,10 @@ final class Library implements AutoCloseable {
         if(Thread.currentThread().isInterrupted()||taskId!=null&&(!k.equals(taskId)||!downloadTaskActive(taskId)))
             throw new InterruptedIOException("任务已取消");
         if(!replace&&cached(k))return 0;
-        if(taskId!=null)Source.validateChapter(c.name(index),text);
+        boolean verify=taskId!=null||c.rows.getJSONObject(index).has("originSource");
+        if(verify)Source.validateChapter(c.name(index),text);
         String digest=key(text.trim());
-        if(taskId!=null&&DatabaseUtils.longForQuery(sourceDb,
+        if(verify&&DatabaseUtils.longForQuery(sourceDb,
             "SELECT COUNT(*) FROM chapter_hashes WHERE catalog_id=? AND digest=? AND chapter_id<>?",new String[]{c.id,digest,k})>0)
             throw new Source.Invalid("正文与本书其他章节重复，请核对书源");
         byte[] raw=(c.name(index)+"\n"+text).getBytes(StandardCharsets.UTF_8);

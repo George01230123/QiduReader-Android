@@ -109,4 +109,38 @@ public class BatchDownloadTest {
         assertTrue(DownloadQueueTest.await(queue::isIdle));
         assertEquals(2,library.downloadTasks().stream().filter(t->"paused".equals(t.state)).count());
     }
+    @Test public void mergedChaptersUseActualSourceAndKeepReaderIdentity()throws Exception{
+        Source s=new Source(new JSONObject(Demo.json));library.saveSource(s,true);
+        JSONArray primary=new JSONArray().put(new JSONObject().put("name","第一章 末班车").put("url","https://a.example/a"))
+            .put(new JSONObject().put("name","第三章 潮汐").put("url","https://a.example/b"));
+        Library.Catalog a=new Library.Catalog("雨停以后","https://a.example/book",primary,"original");
+        String url="https://sample.qidu.invalid/book";
+        Library.Catalog b=new Library.Catalog(a.title,url,s.completeRows(url),s.id);
+        library.storeComplete(a);
+        library.db.edit().putString("last:"+a.id,a.ids.get(1)).commit();
+        Library.Catalog merged=new Library.Catalog(a.title,a.url,TocRepair.merge(a,b),a.sourceId,a.id).report("补章检测");
+        library.storeComplete(merged);
+        library.close();open();
+        Library.Catalog saved=library.load(a.id);
+        assertEquals(3,saved.ids.size());
+        assertEquals(saved.ids.get(2),library.str("last:"+a.id));
+        assertEquals("补章检测",saved.inspection);
+        assertEquals(1,library.enqueueDownloads(saved,List.of(1)));
+        queue=new DownloadQueue(library,()->{});queue.start();
+        assertTrue(DownloadQueueTest.await(queue::isIdle));
+        assertEquals("completed",library.downloadTasks().get(0).state);
+        assertEquals(s.id,android.database.DatabaseUtils.stringForQuery(library.sourceDb,"SELECT source_id FROM chapter_hashes WHERE chapter_id=?",new String[]{saved.ids.get(1)}));
+        library.removeSource(s.id);
+        Book.open(new File(library.root,library.prepare(saved,1))).close();
+    }
+    @Test public void sameTitleDistinctBodiesSurvive()throws Exception{
+        Library.Catalog book=TocAuditTest.book("a.example","第1章 同名","第1章 同名");
+        assertEquals(2,library.enqueueDownloads(book,List.of(0,1)));
+        for(int i=0;i<2;i++){
+            Library.DownloadTask task=library.nextDownloadTask();
+            library.saveChapter(book,i,task.id,"两个不同版本的同名章节，分别使用独立链接，正文编号 "+i,book.sourceId,false);
+            library.completeDownload(task.id);
+        }
+        for(String key:book.ids)assertTrue(library.cached(key));
+    }
 }

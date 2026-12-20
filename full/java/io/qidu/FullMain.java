@@ -501,19 +501,8 @@ public final class FullMain extends Main {
         l.addView(button("去找书",this::search));displaySheet(l);
     }
     void loadCatalog(String bid){run("读取目录",()->library.load(bid),this::catalog);}
-    void refresh(Catalog c){
-        run("检查新章节",()->{
-            Source source=library.sourceForCatalog(c);
-            Catalog fresh=new Catalog(c.title,c.url,source.completeRows(c.url),source.id,c.id).metadata(c.cover,c.author);
-            String previous=library.str("last:"+c.id);
-            if(!previous.isEmpty()&&!fresh.ids.contains(previous))throw new Source.Invalid("原章节链接已变化，保留旧目录");
-            if(!library.str("title:"+c.id).isEmpty())library.storeComplete(fresh);
-            return fresh;
-        },fresh->{
-            if(currentBook!=null&&currentBook.id.equals(fresh.id)){currentBook=fresh;selected=fresh.ids.indexOf(id);}
-            toast("目录共 "+fresh.ids.size()+" 章");catalog(fresh);
-        });
-    }
+    void refresh(Catalog c){new CatalogReview(this,c,-1,0,0).fetch(false);}
+    void inspectAgain(Catalog c){new CatalogReview(this,c,0,0,0).fetch(true);}
     void catalog(Catalog c){
         LinearLayout l=sheet(c.title);l.setGravity(Gravity.TOP);
         String last=library.str("last:"+c.id);
@@ -531,7 +520,7 @@ public final class FullMain extends Main {
             public long getItemId(int i){return i;}
             public View getView(int i,View old,ViewGroup parent){
                 String k=c.ids.get(i);
-                TextView row=label((last.equals(k)?"在读  ":"")+c.name(i)+(library.cached(k)?"   · 已缓存":""),16,last.equals(k)?accent:ink);
+                TextView row=label((last.equals(k)?"在读  ":"")+c.name(i)+(c.rows.optJSONObject(i).has("originHost")?" · "+c.rows.optJSONObject(i).optString("originHost"):"")+(library.cached(k)?"   · 已缓存":""),16,last.equals(k)?accent:ink);
                 row.setMinHeight(dp(52));return row;
             }
         });
@@ -594,6 +583,7 @@ public final class FullMain extends Main {
     void downloadManager(){new DownloadPanel(this).show();}
     void modes(Catalog c){
         LinearLayout l=sheet("下载方式");
+        l.addView(button("检测目录与修复缺章",()->inspectAgain(c)));
         String[] names={"下载全部章节","下载最新章节","下载未下载章节","下载指定章节范围","下载当前章节","下载当前章节及后续章节","下载前 100 章","下载前 500 章","下载全部剩余章节"};
         for(int i=0;i<names.length;i++){
             int mode=i;
@@ -613,24 +603,7 @@ public final class FullMain extends Main {
         displaySheet(l);
     }
     void batch(Catalog c,int mode,int first,int last){
-        String current=currentBook!=null&&currentBook.id.equals(c.id)?id:library.str("last:"+c.id);
-        run("核对完整目录",()->{
-            Source source=library.sourceForCatalog(c);
-            Catalog fresh;
-            try{
-                fresh=new Catalog(c.title,c.url,source.completeRows(c.url),source.id,c.id).metadata(c.cover,c.author);
-            }catch(Exception e){throw new Source.Invalid("无法获取完整目录，未开始下载。"+Repository.explain(e));}
-            if(!fresh.positions.keySet().containsAll(c.ids))throw new Source.Invalid("新目录缺章或链接变更，未开始下载");
-            List<Integer> chosen=ChapterSelection.choose(fresh,mode,first,last,current);
-            library.storeComplete(fresh);
-            int count=library.enqueueDownloads(fresh,chosen);
-            downloadQueue.start();
-            return (Runnable)()->{
-                if(currentBook!=null&&currentBook.id.equals(fresh.id)){currentBook=fresh;selected=fresh.ids.indexOf(id);}
-                toast(count==0?"所选章节已缓存或已有任务，请检查暂停状态":"已加入 "+count+" 章");
-                downloadManager();
-            };
-        },Runnable::run);
+        new CatalogReview(this,c,mode,first,last).fetch(false);
     }
     void alternate(Library.DownloadTask task){
         run("核对书架中的备用目录",()->{

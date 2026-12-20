@@ -229,7 +229,30 @@ final class Source {
     }
     private static final Pattern TOTAL=Pattern.compile("共\\s*([0-9]{1,8})\\s*章");
     private static final Pattern NEXT_LINK=Pattern.compile("(?i)^(?:下一页|下页|下一頁|next(?: page)?)[ >»›]*$");
+    static final class Findings {
+        int invalid,expected;
+        String partial="";
+        final List<String> errors=new ArrayList<>();
+        void reject(String reason){invalid++;if(errors.size()<20)errors.add(reason);}
+        TocAudit finish(JSONArray rows)throws Exception{
+            TocAudit result=TocAudit.analyze(rows);
+            result.malformed+=invalid;
+            if(!partial.isEmpty())result.issue("C",partial);
+            for(String error:errors)result.issue("C",error);
+            if(expected>result.rows.length())
+                result.issue("C","网站标注 "+expected+" 章，实际有效链接 "+result.rows.length()+" 条，总数不符");
+            return result;
+        }
+    }
+    TocAudit inspect(String address)throws Exception{return inspect(address,url->page(url,true));}
+    TocAudit inspect(String address,PageReader reader)throws Exception{
+        Findings facts=new Findings();
+        return facts.finish(parseRows(address,true,true,reader,facts));
+    }
     JSONArray rows(String address,boolean toc,boolean complete,PageReader reader)throws Exception{
+        return complete?inspect(address,reader).rows:parseRows(address,toc,false,reader,new Findings());
+    }
+    private JSONArray parseRows(String address,boolean toc,boolean complete,PageReader reader,Findings facts)throws Exception{
         Document doc=reader.read(address);
         int advertised=complete?advertisedTotal(doc):0;
         if(toc&&contents!=null){
@@ -245,25 +268,22 @@ final class Source {
             pages.add(address);
             String more=complete?nextPage(doc,address,next):null;
             if(toc)doc.select("nav").remove();
-            int before=out.length();
+            int before=seen.size();
             for(Element item:(toc?chapters:results).all(doc)){
                 if(Thread.currentThread().isInterrupted())throw new InterruptedIOException("目录读取已取消");
                 String label=(toc?chapter:title).value(item,false);
                 if(label.isEmpty()||label.length()>160){
-                    if(complete)throw new Invalid("目录不完整，有章节缺少有效标题");
+                    if(complete)facts.reject("第 "+pages.size()+" 页有章节标题为空或超长");
                     continue;
                 }
                 String destination;
                 try{destination=resolve(address,(toc?link:detail).value(item,true));}
                 catch(Invalid e){
-                    if(complete)throw new Invalid("目录不完整，章节链接无效："+label);
+                    if(complete)facts.reject("第 "+pages.size()+" 页链接无效 · "+label);
                     continue;
                 }
                 String previous=seen.put(destination,label);
-                if(previous!=null){
-                    if(complete&&!previous.equals(label))throw new Invalid("目录链接重复且标题冲突："+label);
-                    continue;
-                }
+                if(previous!=null&&!complete)continue;
                 chars+=label.length()+destination.length();
                 if(chars>2*1024*1024||out.length()>=10000)throw new Invalid("目录超过安全限制，未加入下载");
                 JSONObject row=new JSONObject().put("name",label).put("url",destination);
@@ -276,16 +296,20 @@ final class Source {
                 out.put(row);
                 if(!toc&&out.length()==50)break;
             }
-            if(complete&&before==out.length())throw new Invalid("目录不完整，第 "+pages.size()+" 页为空或未返回新章节");
+            if(complete&&before==seen.size())throw new Invalid("目录不完整，第 "+pages.size()+" 页为空或未返回新章节");
             if(more==null)break;
             if(pages.contains(more)||pages.size()>=100)throw new Invalid("目录分页循环或超过 100 页，未加入下载");
             address=more;
             try{doc=reader.read(address);}
-            catch(IOException e){throw new Invalid("目录不完整，第 "+(pages.size()+1)+" 页读取失败："+e.getMessage());}
+            catch(IOException e){
+                if(e instanceof Invalid||e instanceof Repository.Blocked||Thread.currentThread().isInterrupted())throw e;
+                facts.partial="第 "+(pages.size()+1)+" 页读取失败，仅可下载已获取的目录。"+Repository.explain(e);
+                break;
+            }
         }
         if(out.length()==0)throw new Invalid(toc?"未找到可用章节，请检查目录规则":"没有匹配结果，请检查关键词或书源规则");
-        if(out.length()<advertised)throw new Invalid("目录不完整，网站标注 "+advertised+" 章，仅提取到 "+out.length()+" 章");
-        return complete?ordered(out):out;
+        facts.expected=advertised;
+        return out;
     }
     private static int advertisedTotal(Document doc){
         for(Element e:doc.select("h1,h2,h3,span,small,strong,.total,.count,.info")){
@@ -320,8 +344,7 @@ final class Source {
         }
         return targets.iterator().next();
     }
-    private static final Pattern NUMBER=Pattern.compile("^第\\s*([0-9]{1,8}|[零〇一二两三四五六七八九十百千万]{1,14})\\s*[章节回]");
-    private static int chapterNumber(String label){
+    static int chapterNumber(String label){
         if(Character.isDigit(label.charAt(0)))return Integer.parseInt(label);
         long total=0,part=0,digit=0;
         for(char c:label.replace('两','二').replace('〇','零').toCharArray()){
@@ -336,29 +359,6 @@ final class Source {
             if(digit>9999999||part>99999||total>99999999)return -1;
         }
         return (int)(total+part+digit);
-    }
-    static JSONArray ordered(JSONArray rows)throws Exception{
-        int prior=-1,direction=0,minimum=Integer.MAX_VALUE;
-        for(int i=0;i<rows.length();i++){
-            String name=rows.getJSONObject(i).getString("name");
-            Matcher match=NUMBER.matcher(name);
-            if(!match.find())continue;
-            int n=chapterNumber(match.group(1));
-            if(n<0)throw new Invalid("章节编号异常，无法确认目录完整性");
-            minimum=Math.min(minimum,n);
-            if(prior>=0){
-                int delta=n-prior;
-                if(Math.abs(delta)>1||direction*delta<0)
-                    throw new Invalid("目录可能缺章或顺序异常，请核对第 "+prior+" 章与第 "+n+" 章");
-                if(delta!=0)direction=delta;
-            }
-            prior=n;
-        }
-        if(minimum>1&&prior>=0)throw new Invalid("目录可能缺少开头章节，最小章节号为 "+minimum);
-        if(direction>=0)return rows;
-        JSONArray ascending=new JSONArray();
-        for(int i=rows.length()-1;i>=0;i--)ascending.put(rows.getJSONObject(i));
-        return ascending;
     }
     private static final Pattern ERROR_PAGE=Pattern.compile(
         "(?i)^(?:404\\b|403\\b|502\\b|503\\b|access denied|not found|bad gateway|just a moment|安全验证|人机验证|请完成验证|页面不存在|章节不存在|请先登录|请登录后阅读|购买本章|本章为付费|系统错误|网站维护)");

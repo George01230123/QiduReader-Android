@@ -292,7 +292,50 @@ final class DownloadPanel {
         screen.weight(v.actions,action(g.id.equals(expanded)?(onlyFailures?"全部任务":"收起章节"):"章节任务",()->{
             expanded=g.id.equals(expanded)&&!onlyFailures?null:g.id;page=0;onlyFailures=false;refresh();
         }));
+        v.root.setOnClickListener(view->report(g.id));
+        screen.weight(v.actions,action("报告",()->report(g.id)));
         return v.root;
+    }
+    private void report(String id){
+        screen.run("统计本次下载",()->{
+            Library.Catalog book=library.load(id);
+            int cached=0,failed=0,finished=0,tasks=0,other=0;
+            List<String> errors=new ArrayList<>();
+            Map<String,Integer> origins=new TreeMap<>();
+            {
+                for(int i=0;i<book.ids.size();i++){
+                    if(!library.cached(book.ids.get(i)))continue;
+                    cached++;
+                    String host=book.rows.optJSONObject(i).optString("originHost");
+                    if(!host.isEmpty()){other++;origins.merge(host,1,Integer::sum);}
+                }
+                try(Cursor c=library.sourceDb.rawQuery("SELECT chapter_title,state,error FROM chapter_downloads WHERE catalog_id=? ORDER BY ordinal",new String[]{id})){
+                    while(c.moveToNext()){
+                        tasks++;
+                        if("completed".equals(c.getString(1)))finished++;
+                        if("failed".equals(c.getString(1))){
+                            failed++;
+                            if(errors.size()<30)errors.add(c.getString(0)+" · "+c.getString(2));
+                        }
+                    }
+                }
+            }
+            String summary="目录已缓存 "+cached+" / "+book.ids.size()+" · 未缓存 "+(book.ids.size()-cached)
+                +"\n任务 "+tasks+" · 完成 "+finished+" · 失败 "+failed+" · 未结束 "+(tasks-finished-failed)
+                +"\n已缓存补章 "+other;
+            for(Map.Entry<String,Integer> entry:origins.entrySet())summary+="\n"+entry.getKey()+" · "+entry.getValue()+" 章";
+            String text=summary;
+            return (Runnable)()->{
+                LinearLayout l=screen.sheet("下载报告");
+                l.addView(screen.label(book.title,18,screen.ink));
+                l.addView(screen.label(text,15,screen.ink));
+                l.addView(screen.button("重新检测缺失章节",()->screen.inspectAgain(book)));
+                l.addView(screen.action("返回下载管理",screen::downloadManager));
+                if(!errors.isEmpty())l.addView(screen.label("失败详情（前 30 条）\n"+String.join("\n",errors),14,screen.ink));
+                l.addView(screen.label(book.inspection.isEmpty()?"本目录尚未检测":book.inspection,14,screen.muted));
+                screen.displaySheet(l);
+            };
+        },Runnable::run);
     }
     // No additional image requests while chapters are active. Cache only bounded thumbnails.
     private void thumbnail(String url,Card card){

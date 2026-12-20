@@ -45,11 +45,12 @@ public class CompleteCatalogTest {
     }
     @Test public void rejectsPartialTablesInsteadOfReturningTheFirstPage()throws Exception{
         String first=chapter(1)+"<a class=more href='/book2'>更多</a>";
-        for(String second:new String[]{null,"",chapter(1),chapter(3),chapter(2)+"<a class=more href='/book'>更多</a>"}){
+        assertEquals(1,pages(first,null).length());
+        for(String second:new String[]{"",chapter(1),chapter(2)+"<a class=more href='/book'>更多</a>"}){
             assertThrows(Source.Invalid.class,()->pages(first,second));
         }
         for(String extra:new String[]{"<a class=more href='https://other.example/test'>更多</a>",
-            "<a class=chapter href='#'>第2章</a>","<button>展开全部章节</button>"}){
+            "<button>展开全部章节</button>"}){
             assertThrows(Source.Invalid.class,()->pages(chapter(1)+extra,null));
         }
     }
@@ -62,11 +63,11 @@ public class CompleteCatalogTest {
             assertEquals("第"+count+"章",rows.getJSONObject(count-1).getString("name"));
         }
     }
-    @Test public void rejectsGapsAndConflictingChapterLinks()throws Exception{
-        assertThrows(Source.Invalid.class,()->pages("<span>共 3 章</span>"+chapter(1)+chapter(2),null));
-        assertThrows(Source.Invalid.class,()->pages(chapter(2)+chapter(3),null));
-        assertThrows(Source.Invalid.class,()->pages(chapter(1)+chapter(2).replace("/2","/1"),null));
-        assertThrows(Source.Invalid.class,()->pages(chapter(1)+chapter(3).replace("第3","第三"),null));
+    @Test public void reportsGapsAndConflictingLinksWithoutLosingUsableRows()throws Exception{
+        assertEquals(2,pages("<span>共 3 章</span>"+chapter(1)+chapter(2),null).length());
+        assertEquals(2,pages(chapter(2)+chapter(3),null).length());
+        assertEquals(1,pages(chapter(1)+chapter(2).replace("/2","/1"),null).length());
+        assertEquals(2,pages(chapter(1)+chapter(3).replace("第3","第三"),null).length());
         assertThrows(Source.Invalid.class,()->pages(chapter(1)+"<div class=pagination><a href='/2'>2</a></div>",null));
         StringBuilder html=new StringBuilder();
         String[] chinese={"一","二","三","四","五","六","七","八","九","十","十一"};
