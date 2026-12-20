@@ -129,7 +129,7 @@ public final class FullMain extends Main {
         super.onTrimMemory(level);
         if(level>=TRIM_MEMORY_RUNNING_LOW)nearby.clear();
     }
-    @Override void shelf(){nearby.clear();currentBook=null;super.shelf();}
+    @Override void shelf(){nearby.clear();super.shelf();currentBook=null;}
     @Override String edition(){return "Full · 书源版";}
     TextView sourceStatus;
     void refreshSourceStatus(){
@@ -524,18 +524,34 @@ public final class FullMain extends Main {
         weight(quick,button("一键下载全部章节",()->batch(c,0,0,0)));
         quick.addView(action("更多下载",()->modes(c)));
         ListView view=new ListView(this);view.setDivider(null);
-        view.setAdapter(new BaseAdapter(){
-            public int getCount(){return c.ids.size();}
-            public Object getItem(int i){return c.name(i);}
-            public long getItemId(int i){return i;}
+        EditText filter=entry("搜索章节名或输入章序");l.addView(filter);
+        TextView empty=label("没有匹配的章节",15,muted);l.addView(empty);view.setEmptyView(empty);
+        ArrayList<Integer> matches=new ArrayList<>();
+        BaseAdapter adapter=new BaseAdapter(){
+            public int getCount(){return matches.size();}
+            public Object getItem(int i){return c.name(matches.get(i));}
+            public long getItemId(int i){return matches.get(i);}
             public View getView(int i,View old,ViewGroup parent){
-                String k=c.ids.get(i);
+                i=matches.get(i);String k=c.ids.get(i);
                 TextView row=label((last.equals(k)?"在读  ":"")+c.name(i)+(c.rows.optJSONObject(i).has("originHost")?" · "+c.rows.optJSONObject(i).optString("originHost"):"")+(library.cached(k)?"   · 已缓存":""),16,last.equals(k)?accent:ink);
                 row.setMinHeight(dp(52));return row;
             }
+        };
+        view.setAdapter(adapter);
+        view.setOnItemClickListener((p,v,i,k)->read(c,matches.get(i)));
+        Runnable fill=()->{
+            String q=filter.getText().toString().trim().toLowerCase(Locale.ROOT);
+            matches.clear();
+            for(int i=0;i<c.ids.size();i++)if(ReaderNavigation.matches(c.name(i),i+1,q))matches.add(i);
+            adapter.notifyDataSetChanged();
+            view.setSelection(q.isEmpty()?Math.max(0,c.ids.indexOf(last)-2):0);
+        };
+        filter.addTextChangedListener(new TextWatcher(){
+            public void beforeTextChanged(CharSequence s,int a,int b,int n){}
+            public void onTextChanged(CharSequence s,int a,int b,int n){fill.run();}
+            public void afterTextChanged(Editable s){}
         });
-        view.setOnItemClickListener((p,v,i,k)->read(c,i));
-        view.setSelection(Math.max(0,c.ids.indexOf(last)-2));
+        fill.run();
         l.addView(view,new LinearLayout.LayoutParams(-1,0,1));showSheet(l,-1);
     }
     void selectDownloadChapters(Catalog c){
@@ -651,13 +667,15 @@ public final class FullMain extends Main {
     }
     void startChapter(Catalog c,int i,String key){
         closePanel();
-        if(book!=null){save();epoch++;book.close();book=null;id=null;list=null;back=-1;footnote=false;}
+        if(book!=null){navigation.remember();save();epoch++;book.close();book=null;id=null;list=null;back=-1;footnote=false;}
         currentBook=c;selected=i;
         library.db.edit().putString("last:"+c.id,key).putLong("time:"+c.id,System.currentTimeMillis()).apply();
         prefs.edit().putString(key+"name",c.name(i)).apply();
         super.open(key);
         nearby.warm(library,c,i);
     }
+    @Override String readerTitle(){return currentBook==null?super.readerTitle():currentBook.title;}
+    @Override boolean onlineChapter(){return currentBook!=null;}
     @Override String bookmarkGroup(){return currentBook==null?id:currentBook.id;}
     @Override void jumpBookmark(JSONObject mark){
         String k=mark.optString("id");

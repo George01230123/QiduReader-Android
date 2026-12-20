@@ -39,6 +39,7 @@ final class ReaderStylePanel {
     private void palette(){
         paper=host.paper;accent=host.accent;ink=host.night?0xfff1f5f6:0xff202c2b;muted=host.muted;card=host.night?0xff304146:0xffe1eee8;
     }
+    void showThemes(){tab=3;show();}
     void show(){
         host.closePanel();
         LinearLayout sheet=host.box(false);

@@ -17,11 +17,14 @@ final class Pages extends ListView {
     private final View tail;
     private final android.util.LruCache<String,int[]> measured=new android.util.LruCache<>(48);
     private float startX,startY;
-    private boolean multi;
+    private boolean multi,edge;
+    final ReaderMotion motion;
+    final PageTransition transition=new PageTransition();
 
     Pages(Main owner,int token,boolean paged){
         super(owner);this.owner=owner;this.token=token;this.paged=paged;
         // Allow a short final page to start at the top without pulling earlier lines back.
+        motion=new ReaderMotion(owner,this,paged);
         tail=new View(owner);
         if(paged){
             tail.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -29,6 +32,7 @@ final class Pages extends ListView {
         }
     }
     @Override protected void onSizeChanged(int w,int h,int oldW,int oldH){
+        transition.clear();
         super.onSizeChanged(w,h,oldW,oldH);
         if(paged)tail.setMinimumHeight(h);
         if(owner.style!=null&&w>0){
@@ -36,23 +40,38 @@ final class Pages extends ListView {
             if(pad!=getPaddingLeft())setPadding(pad,0,pad,0);
         }
     }
+    @Override protected void onAttachedToWindow(){
+        super.onAttachedToWindow();motion.schedule();
+    }
+    @Override public void onWindowFocusChanged(boolean focus){
+        super.onWindowFocusChanged(focus);
+        if(focus){motion.touching=false;motion.schedule();}else motion.stopAuto();
+    }
+    @Override protected void onDetachedFromWindow(){
+        motion.stopAuto();transition.clear();super.onDetachedFromWindow();
+    }
     @Override public boolean dispatchTouchEvent(MotionEvent event){
         if(owner.epoch!=token||owner.locked)return true;
-        if(!paged){
-            owner.taps.onTouchEvent(event);
-            return super.dispatchTouchEvent(event);
-        }
         int action=event.getActionMasked();
         if(action==MotionEvent.ACTION_DOWN){
             startX=event.getX();startY=event.getY();multi=false;
+            motion.touching=true;motion.stopAuto();
+            int left=owner.dp(16),right=left;
+            WindowInsets insets=getRootWindowInsets();
+            if(android.os.Build.VERSION.SDK_INT>=29&&insets!=null){
+                left=Math.max(left,insets.getSystemGestureInsets().left);
+                right=Math.max(right,insets.getSystemGestureInsets().right);
+            }
+            edge=startX<left||startX>getWidth()-right;
         }
         if(event.getPointerCount()>1)multi=true;
         owner.taps.onTouchEvent(event);
-        if(action==MotionEvent.ACTION_UP&&!multi){
-            float dx=event.getX()-startX,dy=event.getY()-startY;
-            if(Math.abs(dx)>owner.dp(36)&&Math.abs(dx)>Math.abs(dy)*1.4f)turn(dx<0?1:-1);
+        if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){
+            motion.touching=false;motion.schedule();
+            if(action==MotionEvent.ACTION_UP&&!multi&&!edge)
+                motion.swipe(event.getX()-startX,event.getY()-startY);
         }
-        return true;
+        return paged||super.dispatchTouchEvent(event);
     }
     // Do not show the first half of a line at the foot of a page.
     int boundary(){
@@ -77,12 +96,15 @@ final class Pages extends ListView {
     }
     @Override protected void dispatchDraw(Canvas canvas){
         if(owner.epoch!=token)return;
+        transition.draw(this,canvas);
+    }
+    void content(Canvas canvas){
         if(!paged||getChildCount()==0){super.dispatchDraw(canvas);return;}
         int count=canvas.save();
         canvas.clipRect(0,0,getWidth(),boundary());
         super.dispatchDraw(canvas);canvas.restoreToCount(count);
     }
-    void resetHistory(){history.clear();forward.clear();measured.evictAll();}
+    void resetHistory(){transition.clear();history.clear();forward.clear();measured.evictAll();}
     void restore(int[] anchor){
         owner.locked=true;
         setSelectionFromTop(anchor[0],anchor[1]);
@@ -109,6 +131,7 @@ final class Pages extends ListView {
             if(forward.isEmpty()&&(tail.getParent()==this&&tail.getTop()<=cut||!canScrollVertically(1))){
                 owner.pageEdge(1);return;
             }
+            transition.capture(this,direction);
             if(history.size()>=64)history.removeFirst();
             history.addLast(here);
             if(!forward.isEmpty()){restore(forward.removeLast());return;}
@@ -125,6 +148,7 @@ final class Pages extends ListView {
             int[] target={row,top,-1};measured.put(key,target);restore(target);return;
         }else{
             if(history.isEmpty()&&!canScrollVertically(-1)){owner.pageEdge(-1);return;}
+            transition.capture(this,direction);
             if(forward.size()>=64)forward.removeFirst();
             forward.addLast(here);
             if(!history.isEmpty()){restore(history.removeLast());return;}

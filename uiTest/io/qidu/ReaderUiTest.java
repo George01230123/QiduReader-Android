@@ -281,4 +281,44 @@ public class ReaderUiTest {
         Shadows.shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(100));draw();
         assertEquals(anchor,m.current());assertEquals(anchor,m.prefs.getInt("testpos",-1));
     }
+
+    @Test public void progressHistoryAndRestart()throws Exception{
+        book("第一章 开始\n"+"松涛中的小屋。".repeat(900)+"\n第二章 再会\n明月照山岗。");
+        m.render(312);draw();
+        m.menu();find(m.panel.getWindow().getDecorView(),"进度").performClick();
+        View sheet=m.panel.getWindow().getDecorView();
+        SeekBar slider=sheet.findViewWithTag("progress-slider");
+        slider.setProgress(6250);
+        find(sheet,"跳转").performClick();draw();
+        int dest=ReaderNavigation.target(m.book.length,62.5);
+        assertEquals(dest,m.current());
+        assertEquals(312,m.navigation.previous().optInt("pos"));
+        m.records=new ReaderRecords(m);
+        m.navigation.returnToLast();draw();assertEquals(312,m.current());
+        m.jumpTo(m.book.chapters[1]);draw();
+        assertEquals(m.book.rows.get(m.book.chapters[1]).start,m.current());
+        m.goBack();draw();assertEquals(312,m.current());
+    }
+    @Test public void tocResolvesOriginalOrdinalAndTitle()throws Exception{
+        book("第一章 山\n第一行\n第二章 河\n第二行\n第三章 Chapter 12\n末行");
+        m.toc();
+        View sheet=m.panel.getWindow().getDecorView();
+        EditText query=(EditText)find(sheet,"");
+        query.setText("2");
+        assertNotNull(find(sheet,"关闭"));
+        assertTrue(ReaderNavigation.matches("第二章 河",2,"2"));
+        assertFalse(ReaderNavigation.matches("第三章 Chapter 12",3,"2"));
+        assertTrue(ReaderNavigation.matches("第三章 Chapter 12",3,"chapter"));
+        m.closePanel();
+    }
+    @Test public void percentBoundsAndSurrogateSafety()throws Exception{
+        assertEquals(0,ReaderNavigation.target(200,0));
+        assertEquals(199,ReaderNavigation.target(200,100));
+        assertEquals(-1,ReaderNavigation.target(200,Double.NaN));
+        assertEquals(-1,ReaderNavigation.target(200,-1));
+        assertEquals(-1,ReaderNavigation.target(200,101));
+        book("第一章 日出\n山🌄海\n"+"白昼".repeat(900));
+        int start=m.book.rows.get(1).start;
+        m.navigation.jump(start+2);draw();assertEquals(start+1,m.current());
+    }
 }
