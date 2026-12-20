@@ -28,19 +28,16 @@ public final class FullMain extends Main {
     Future<?> task;
     final Handler updateHandler=new Handler(Looper.getMainLooper());
     boolean updateBusy,autoQueued;
-    ArrayList<Library.DownloadTask> downloadItems;
-    BaseAdapter downloadAdapter;
-    TextView downloadStatus;
     interface Job<T>{T run()throws Exception;}
     interface Done<T>{void show(T t)throws Exception;}
 
     @Override public void onCreate(Bundle state){
-        library=new Library(this);
-        downloadQueue=new DownloadQueue(library,this::refreshDownloadManager);
+        DownloadApp app=(DownloadApp)getApplication();
+        app.initialize();library=app.library;downloadQueue=app.queue;
         super.onCreate(state);
         if(getIntent().getBooleanExtra("showSources",false))manage();
     }
-    @Override protected void onDestroy(){request++;updateHandler.removeCallbacksAndMessages(null);worker.shutdownNow();for(Source.CallGroup calls:activeCallGroups)calls.cancel();activeCallGroups.clear();if(downloadQueue!=null)downloadQueue.close(library==null?null:library::close);else if(library!=null)library.close();super.onDestroy();}
+    @Override protected void onDestroy(){request++;updateHandler.removeCallbacksAndMessages(null);worker.shutdownNow();for(Source.CallGroup calls:activeCallGroups)calls.cancel();activeCallGroups.clear();super.onDestroy();}
     @Override protected void onResume(){
         super.onResume();
         if(library==null||autoQueued||!prefs.getBoolean("automaticUpdateCheck",false))return;
@@ -480,7 +477,7 @@ public final class FullMain extends Main {
             Source source=library.source(sourceId.isEmpty()?domain(hit):sourceId);
             cached=library.findCatalog(url,source.id);
             if(cached!=null)return cached;
-            return new Catalog(title,url,source.rows(url,true),source.id);
+            return new Catalog(title,url,source.rows(url,true),source.id).metadata(hit.optString("cover"),hit.optString("author"));
         },this::catalog);
     }
     void books(){
@@ -507,10 +504,10 @@ public final class FullMain extends Main {
     void refresh(Catalog c){
         run("检查新章节",()->{
             Source source=library.sourceForCatalog(c);
-            Catalog fresh=new Catalog(c.title,c.url,source.rows(c.url,true),source.id,c.id);
+            Catalog fresh=new Catalog(c.title,c.url,source.completeRows(c.url),source.id,c.id).metadata(c.cover,c.author);
             String previous=library.str("last:"+c.id);
             if(!previous.isEmpty()&&!fresh.ids.contains(previous))throw new Source.Invalid("原章节链接已变化，保留旧目录");
-            if(!previous.isEmpty())library.store(fresh);
+            if(!library.str("title:"+c.id).isEmpty())library.storeComplete(fresh);
             return fresh;
         },fresh->{
             if(currentBook!=null&&currentBook.id.equals(fresh.id)){currentBook=fresh;selected=fresh.ids.indexOf(id);}
@@ -524,6 +521,9 @@ public final class FullMain extends Main {
         weight(info,label(c.host+" · "+c.ids.size()+" 章",13,muted));
         info.addView(action("选章下载",()->selectDownloadChapters(c)));
         info.addView(action("更新目录",()->refresh(c)));
+        LinearLayout quick=box(true);l.addView(quick);
+        weight(quick,button("一键下载全部章节",()->batch(c,0,0,0)));
+        quick.addView(action("更多下载",()->modes(c)));
         ListView view=new ListView(this);view.setDivider(null);
         view.setAdapter(new BaseAdapter(){
             public int getCount(){return c.ids.size();}
@@ -542,7 +542,7 @@ public final class FullMain extends Main {
     void selectDownloadChapters(Catalog c){
         closePanel();
         LinearLayout l=sheet("选择章节下载");
-        l.addView(label("每批最多 "+Library.MAX_DOWNLOAD_BATCH+" 章，串行下载。暂停会在当前章节完成后生效。",13,muted));
+        l.addView(label("手动勾选后可在下载管理中开始。已缓存章节自动跳过。",13,muted));
         boolean[] checked=new boolean[c.ids.size()];
         ListView list=new ListView(this);list.setDivider(null);
         BaseAdapter adapter=new BaseAdapter(){
@@ -562,7 +562,7 @@ public final class FullMain extends Main {
         l.addView(action("选择前 50 个未缓存章节",()->{
             int count=0;
             for(int i=0;i<checked.length;i++){
-                checked[i]=!library.cached(c.ids.get(i))&&count<Library.MAX_DOWNLOAD_BATCH;
+                checked[i]=!library.cached(c.ids.get(i))&&count<50;
                 if(checked[i])count++;
             }
             adapter.notifyDataSetChanged();
@@ -591,59 +591,70 @@ public final class FullMain extends Main {
             }catch(Exception e){runOnUiThread(()->{if(!isDestroyed()){if(panel==active)closePanel();fail(e);}});}
         });
     }
-    void downloadManager(){
-        closePanel();LinearLayout l=sheet("下载管理");
-        downloadStatus=label("",13,muted);l.addView(downloadStatus);
-        LinearLayout controls=box(true);l.addView(controls);
-        weight(controls,action("开始 / 继续",()->downloadQueue.resume()));
-        weight(controls,action("暂停",()->downloadQueue.pause()));
-        LinearLayout history=box(true);l.addView(history);
-        weight(history,action("重试失败",()->downloadQueue.retryFailed()));
-        weight(history,action("清除已完成",()->new AlertDialog.Builder(this).setTitle("清除已完成任务？")
-            .setMessage("只清除下载历史记录，不删除已缓存章节。").setNegativeButton("取消",null)
-            .setPositiveButton("清除",(d,w)->{library.clearCompletedDownloads();refreshDownloadManager();}).show()));
-        downloadItems=new ArrayList<>(library.downloadTasks());
-        ListView rows=new ListView(this);rows.setDivider(null);
-        downloadAdapter=new BaseAdapter(){
-            public int getCount(){return downloadItems.size();}
-            public Object getItem(int position){return downloadItems.get(position);}
-            public long getItemId(int position){return position;}
-            public View getView(int position,View old,ViewGroup parent){
-                LinearLayout row=old instanceof LinearLayout?(LinearLayout)old:box(false);
-                if(row.getChildCount()==0){row.setPadding(dp(10),dp(6),dp(10),dp(6));row.addView(label("",15,ink));row.addView(label("",12,muted));}
-                Library.DownloadTask item=downloadItems.get(position);
-                String state=downloadState(item.state);
-                ((TextView)row.getChildAt(0)).setText(item.bookTitle+" · "+item.chapterTitle+" · "+state);
-                String detail=item.error.isEmpty()?"尝试 "+item.attempts+" 次":item.error;
-                ((TextView)row.getChildAt(1)).setText(detail);
-                return row;
-            }
-        };
-        rows.setAdapter(downloadAdapter);l.addView(rows,new LinearLayout.LayoutParams(-1,0,1));
-        l.addView(label("进度按章节计数。当前来源未提供可验证的字节进度，暂不显示速度或剩余时间。任务在应用运行期间串行处理，关闭应用后可手动继续。",12,muted));
-        showSheet(l,-1);
-        Dialog dialog=panel;BaseAdapter adapter=downloadAdapter;
-        dialog.setOnDismissListener(d->{if(panel==d)panel=null;if(downloadAdapter==adapter){downloadAdapter=null;downloadItems=null;downloadStatus=null;}});
-        refreshDownloadManager();
+    void downloadManager(){new DownloadPanel(this).show();}
+    void modes(Catalog c){
+        LinearLayout l=sheet("下载方式");
+        String[] names={"下载全部章节","下载最新章节","下载未下载章节","下载指定章节范围","下载当前章节","下载当前章节及后续章节","下载前 100 章","下载前 500 章","下载全部剩余章节"};
+        for(int i=0;i<names.length;i++){
+            int mode=i;
+            l.addView(button(names[i],()->{if(mode==3)range(c);else batch(c,mode,0,0);}));
+        }
+        l.addView(label("最新指目录末章。剩余从在读章节的下一章开始，未开始阅读则从第一章开始。所有方式均跳过已有缓存。",13,muted));
+        displaySheet(l);
     }
-    String downloadState(String state){
-        switch(state){case Library.DOWNLOAD_QUEUED:return "待下载";case Library.DOWNLOAD_RUNNING:return "下载中";
-            case Library.DOWNLOAD_PAUSED:return "已暂停";case Library.DOWNLOAD_FAILED:return "失败";case Library.DOWNLOAD_COMPLETED:return "已缓存";default:return state;}
+    void range(Catalog c){
+        LinearLayout l=sheet("按目录位置下载");
+        EditText first=entry("起始位置，从 1 开始"),last=entry("结束位置，包含该章");
+        for(EditText field:new EditText[]{first,last}){field.setInputType(InputType.TYPE_CLASS_NUMBER);l.addView(field);}
+        l.addView(button("开始下载",()->{
+            try{batch(c,3,Integer.parseInt(first.getText().toString()),Integer.parseInt(last.getText().toString()));}
+            catch(NumberFormatException e){toast("请输入有效的起止位置");}
+        }));
+        displaySheet(l);
     }
-    void refreshDownloadManager(){
-        runOnUiThread(()->{
-            if(isDestroyed()||downloadItems==null||downloadAdapter==null)return;
-            downloadItems.clear();downloadItems.addAll(library.downloadTasks());
-            int completed=0,queued=0,paused=0,failed=0,running=0;
-            for(Library.DownloadTask item:downloadItems){
-                if(Library.DOWNLOAD_COMPLETED.equals(item.state))completed++;
-                else if(Library.DOWNLOAD_QUEUED.equals(item.state))queued++;
-                else if(Library.DOWNLOAD_PAUSED.equals(item.state))paused++;
-                else if(Library.DOWNLOAD_FAILED.equals(item.state))failed++;
-                else if(Library.DOWNLOAD_RUNNING.equals(item.state))running++;
+    void batch(Catalog c,int mode,int first,int last){
+        String current=currentBook!=null&&currentBook.id.equals(c.id)?id:library.str("last:"+c.id);
+        run("核对完整目录",()->{
+            Source source=library.sourceForCatalog(c);
+            Catalog fresh;
+            try{
+                fresh=new Catalog(c.title,c.url,source.completeRows(c.url),source.id,c.id).metadata(c.cover,c.author);
+            }catch(Exception e){throw new Source.Invalid("无法获取完整目录，未开始下载。"+Repository.explain(e));}
+            if(!fresh.positions.keySet().containsAll(c.ids))throw new Source.Invalid("新目录缺章或链接变更，未开始下载");
+            List<Integer> chosen=ChapterSelection.choose(fresh,mode,first,last,current);
+            library.storeComplete(fresh);
+            int count=library.enqueueDownloads(fresh,chosen);
+            downloadQueue.start();
+            return (Runnable)()->{
+                if(currentBook!=null&&currentBook.id.equals(fresh.id)){currentBook=fresh;selected=fresh.ids.indexOf(id);}
+                toast(count==0?"所选章节已缓存或已有任务，请检查暂停状态":"已加入 "+count+" 章");
+                downloadManager();
+            };
+        },Runnable::run);
+    }
+    void alternate(Library.DownloadTask task){
+        run("核对书架中的备用目录",()->{
+            Catalog original=library.load(task.catalogId);
+            Integer pos=original.positions.get(task.id);
+            if(pos==null)throw new Source.Invalid("原目录已变更");
+            List<Catalog> options=new ArrayList<>();
+            for(String bookId:library.books()){
+                if(bookId.equals(original.id)||!original.title.equals(library.str("title:"+bookId)))continue;
+                try{
+                    Catalog other=library.load(bookId);
+                    if(original.sourceId.equals(other.sourceId))continue;
+                    Library.match(original,pos,other);library.sourceForCatalog(other);options.add(other);
+                }catch(Exception ignored){}
             }
-            downloadStatus.setText("共 "+downloadItems.size()+" 个章节 · 已缓存 "+completed+" · 待下载 "+queued+" · 下载中 "+running+" · 暂停 "+paused+" · 失败 "+failed);
-            downloadAdapter.notifyDataSetChanged();
+            if(options.isEmpty())throw new Source.Invalid("请先从其他书源打开同一本书并阅读一章加入书架。换源需要唯一同名章节，不能只按序号匹配。");
+            return options;
+        },options->{
+            LinearLayout l=sheet("选择备用书源");
+            l.addView(label(task.bookTitle+" · "+task.chapterTitle,15,ink));
+            for(Catalog other:options)l.addView(button(other.host+"  "+other.author,()->{
+                run("切换书源",()->{library.setAlternate(task.id,other);downloadQueue.retry(task.id);return true;},ok->downloadManager());
+            }));
+            displaySheet(l);
         });
     }
     void read(Catalog c,int i){

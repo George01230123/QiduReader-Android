@@ -58,6 +58,7 @@ public class DownloadQueueTest {
             writeCachedChapter(store,task);
         });
 
+        queue.setLimit(1);
         queue.resume();
         assertTrue(entered.await(2,TimeUnit.SECONDS));
         queue.pause();
@@ -75,7 +76,7 @@ public class DownloadQueueTest {
         library.enqueueDownloads(catalog,List.of(0));
         AtomicInteger attempts=new AtomicInteger();
         queue=new DownloadQueue(library,()->{},(store,task)->{
-            if(attempts.getAndIncrement()==0)throw new IOException("offline");
+            if(attempts.getAndIncrement()==0)throw new Source.Invalid("正文缺失");
             writeCachedChapter(store,task);
         });
 
@@ -86,6 +87,124 @@ public class DownloadQueueTest {
         assertTrue(await(()->allInState(Library.DOWNLOAD_COMPLETED)));
         assertEquals(2,attempts.get());
         assertEquals(2,library.downloadTasks().get(0).attempts);
+    }
+
+    @Test public void transientFailureRetriesWithoutManualInput() throws Exception {
+        library.enqueueDownloads(catalog(1),List.of(0));
+        AtomicInteger attempts=new AtomicInteger();
+        queue=new DownloadQueue(library,()->{},(store,task)->{
+            if(attempts.incrementAndGet()==1)throw new java.net.SocketTimeoutException();
+            writeCachedChapter(store,task);
+        });
+        queue.start();
+        assertTrue(await(()->allInState(Library.DOWNLOAD_COMPLETED)));
+        assertEquals(2,attempts.get());
+    }
+
+    @Test public void networkLossRequeuesThenResumesWithoutTouchingPausedBooks() throws Exception {
+        Library.Catalog first=catalog(2);
+        Library.Catalog second=new Library.Catalog("第二本","https://sample.qidu.invalid/book2",first.rows,first.sourceId);
+        library.enqueueDownloads(first,List.of(0,1));
+        library.enqueueDownloads(second,List.of(0));
+        CountDownLatch entered=new CountDownLatch(1),release=new CountDownLatch(1);
+        AtomicInteger attempts=new AtomicInteger();
+        queue=new DownloadQueue(library,()->{},(store,task)->{
+            if(attempts.incrementAndGet()==1){
+                entered.countDown();
+                release.await(2,TimeUnit.SECONDS);
+                throw new IOException("network changed");
+            }
+            writeCachedChapter(store,task);
+        });
+        queue.setLimit(1);
+        queue.pause(second.id);
+        queue.start();
+        assertTrue(entered.await(2,TimeUnit.SECONDS));
+        queue.network(false);
+        release.countDown();
+        assertTrue(await(queue::isIdle));
+        assertEquals(1,attempts.get());
+        queue.network(true);
+        assertTrue(await(()->queue.isIdle()&&attempts.get()==3));
+        assertFalse(library.cached(second.ids.get(0)));
+        queue.resume(second.id);
+        assertTrue(await(()->allInState(Library.DOWNLOAD_COMPLETED)));
+        assertEquals(4,attempts.get());
+    }
+
+    @Test public void cancelledAttemptCannotCompleteOrFailItsReplacement() throws Exception {
+        Library.Catalog book=catalog(1);
+        library.enqueueDownloads(book,List.of(0));
+        CountDownLatch entered=new CountDownLatch(1),release=new CountDownLatch(1);
+        AtomicInteger attempts=new AtomicInteger();
+        queue=new DownloadQueue(library,()->{},(store,task)->{
+            if(attempts.incrementAndGet()==1){
+                entered.countDown();
+                release.await(2,TimeUnit.SECONDS);
+                throw new Source.Invalid("旧请求");
+            }
+            writeCachedChapter(store,task);
+        });
+        queue.start();
+        assertTrue(entered.await(2,TimeUnit.SECONDS));
+        queue.cancel(false);
+        assertTrue(library.downloadTasks().isEmpty());
+        assertEquals(1,library.enqueueDownloads(book,List.of(0)));
+        queue.start();release.countDown();
+        assertTrue(await(()->allInState(Library.DOWNLOAD_COMPLETED)));
+        assertEquals(2,attempts.get());
+        queue.cancel(false);
+        assertEquals(1,library.downloadTasks().size());
+        queue.cancel(true);
+        assertTrue(library.downloadTasks().isEmpty());
+        assertTrue(library.cached(book.ids.get(0)));
+    }
+
+    @Test public void fiveBooksUseBoundedParallelismAndNoDuplicates() throws Exception {
+        Library.Catalog first=catalog(4);
+        for(int i=0;i<5;i++){
+            String host="book"+i+".qidu.invalid";
+            Library.Catalog book=new Library.Catalog("书"+i,"https://"+host+"/book",
+                new JSONArray(first.rows.toString().replace(Source.DEMO,host)),Library.sourceId(host,"规则"));
+            assertEquals(4,library.enqueueDownloads(book,List.of(0,2,1,3,2)));
+        }
+        AtomicInteger count=new AtomicInteger(),peak=new AtomicInteger();
+        java.util.Set<String> started=java.util.concurrent.ConcurrentHashMap.newKeySet();
+        CountDownLatch entered=new CountDownLatch(3),release=new CountDownLatch(1);
+        queue=new DownloadQueue(library,()->{},(store,task)->{
+            peak.accumulateAndGet(count.incrementAndGet(),Math::max);
+            if(!started.add(task.id))throw new Source.Invalid("重复下载");
+            entered.countDown();
+            release.await(2,TimeUnit.SECONDS);
+            writeCachedChapter(store,task);
+            count.decrementAndGet();
+        });
+        assertEquals(3,queue.limit());
+        queue.start();
+        assertTrue(entered.await(2,TimeUnit.SECONDS));
+        release.countDown();
+        assertTrue(await(()->allInState(Library.DOWNLOAD_COMPLETED)));
+        assertEquals(3,peak.get());
+        assertEquals(20,started.size());
+    }
+
+    @Test public void processRestartResumesOnlyOutstandingTasks() throws Exception {
+        Library.Catalog book=catalog(3);
+        library.enqueueDownloads(book,List.of(0,1,2));
+        Library.DownloadTask done=library.nextDownloadTask();
+        writeCachedChapter(library,done);
+        library.completeDownload(done.id);
+        assertNotNull(library.nextDownloadTask());
+        library.close();
+        library=new Library(context);
+        AtomicInteger count=new AtomicInteger();
+        queue=new DownloadQueue(library,()->{},(store,task)->{
+            count.incrementAndGet();writeCachedChapter(store,task);
+        });
+        queue.start();
+        assertTrue(await(()->allInState(Library.DOWNLOAD_COMPLETED)));
+        assertEquals(2,count.get());
+        assertEquals(0,library.enqueueDownloads(book,List.of(0,1,2)));
     }
 
     boolean allInState(String state){

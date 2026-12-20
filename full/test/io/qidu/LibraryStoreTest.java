@@ -322,7 +322,7 @@ public class LibraryStoreTest {
         Library.DownloadTask completed = tasks.get(0).id.equals(retry.id)?tasks.get(0):tasks.get(1);
         Library.DownloadTask paused = tasks.get(0).id.equals(interrupted.id)?tasks.get(0):tasks.get(1);
         assertEquals(Library.DOWNLOAD_COMPLETED, completed.state);
-        assertEquals(Library.DOWNLOAD_PAUSED, paused.state);
+        assertEquals(Library.DOWNLOAD_QUEUED, paused.state);
         assertTrue(paused.error.contains("中断"));
         library.clearCompletedDownloads();
         assertEquals(1, library.downloadTasks().size());

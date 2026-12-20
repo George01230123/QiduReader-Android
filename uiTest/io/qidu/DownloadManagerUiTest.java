@@ -30,15 +30,18 @@ public class DownloadManagerUiTest {
         if(!full)return;
         invokeFull("downloadManager").invoke(main);
         View content=main.panel.getWindow().getDecorView();
-        assertNotNull(find(content,"开始 / 继续"));
-        assertNotNull(find(content,"暂停"));
+        assertNotNull(find(content,"继续全部"));
+        assertNotNull(find(content,"暂停全部"));
         assertNotNull(find(content,"重试失败"));
-        assertNotNull(find(content,"进度按章节计数。当前来源未提供可验证的字节进度，暂不显示速度或剩余时间。任务在应用运行期间串行处理，关闭应用后可手动继续。"));
+        assertNotNull(findContains(content,"并发上限"));
         main.closePanel();
     }
 
     @Test public void chapterCatalogOffersDownloadSelection() throws Exception {
         if(!full)return;
+        // Keep the active queue offline while verifying user actions on pending rows.
+        Object queue=invokeFullClass().getDeclaredField("downloadQueue").get(main);
+        queue.getClass().getDeclaredMethod("network",boolean.class).invoke(queue,false);
         Class<?> library=Class.forName("io.qidu.Library"),catalogType=Class.forName("io.qidu.Library$Catalog");
         String sourceId=(String)library.getDeclaredMethod("sourceId",String.class,String.class).invoke(null,"sample.qidu.invalid","ui-test");
         org.json.JSONArray chapters=new org.json.JSONArray().put(new org.json.JSONObject().put("name","第一章").put("url","https://sample.qidu.invalid/chapter/1"));
@@ -46,6 +49,8 @@ public class DownloadManagerUiTest {
             .newInstance("测试书","https://sample.qidu.invalid/book",chapters,sourceId);
         invokeFull("catalog",catalogType).invoke(main,catalog);
         View content=main.panel.getWindow().getDecorView();
+        assertNotNull(find(content,"一键下载全部章节"));
+        assertNotNull(find(content,"更多下载"));
         assertNotNull(find(content,"选章下载"));
         find(content,"选章下载").performClick();
         content=main.panel.getWindow().getDecorView();
@@ -56,15 +61,37 @@ public class DownloadManagerUiTest {
         java.lang.reflect.Field taskField=Class.forName("io.qidu.FullMain").getDeclaredField("task");taskField.setAccessible(true);
         java.util.concurrent.Future<?> task=(java.util.concurrent.Future<?>)taskField.get(main);
         task.get(2,java.util.concurrent.TimeUnit.SECONDS);
-        long deadline=android.os.SystemClock.uptimeMillis()+3000;
-        while(android.os.SystemClock.uptimeMillis()<deadline){
+        long deadline=System.nanoTime()+3_000_000_000L;
+        while(System.nanoTime()<deadline){
             org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
             if(main.panel!=null&&findContains(main.panel.getWindow().getDecorView(),"待下载 1")!=null)break;
-            android.os.SystemClock.sleep(10);
+            Thread.sleep(10);
         }
         assertNotNull("download panel text: "+texts(main.panel.getWindow().getDecorView()),findContains(main.panel.getWindow().getDecorView(),"待下载 1"));
-        assertNotNull(find(main.panel.getWindow().getDecorView(),"测试书 · 第一章 · 待下载"));
+        assertNotNull(findContains(main.panel.getWindow().getDecorView(),"测试书 · 1 章"));
+        find(main.panel.getWindow().getDecorView(),"章节任务").performClick();
+        deadline=System.nanoTime()+3_000_000_000L;
+        while(System.nanoTime()<deadline){
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+            if(find(main.panel.getWindow().getDecorView(),"第一章 · 待下载")!=null)break;
+            Thread.sleep(10);
+        }
+        assertNotNull(find(main.panel.getWindow().getDecorView(),"第一章 · 待下载"));
+        find(main.panel.getWindow().getDecorView(),"暂停全部").performClick();
+        awaitLabel("第一章 · 暂停");
+        find(main.panel.getWindow().getDecorView(),"继续全部").performClick();
+        awaitLabel("第一章 · 待下载");
         main.closePanel();
+    }
+
+    void awaitLabel(String label)throws Exception{
+        long deadline=System.nanoTime()+3_000_000_000L;
+        while(System.nanoTime()<deadline){
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+            if(find(main.panel.getWindow().getDecorView(),label)!=null)return;
+            Thread.sleep(10);
+        }
+        fail("Missing "+label+" in "+texts(main.panel.getWindow().getDecorView()));
     }
 
     java.lang.reflect.Method invokeFull(String name,Class<?>... types)throws Exception{
