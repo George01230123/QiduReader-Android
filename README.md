@@ -1,16 +1,16 @@
 # 栖读 · Qidu Reader for Android
 
-**[下载 Full 书源版 · 0.4.0-preview07（1.22 MiB）](https://github.com/George01230123/QiduReader-Android/releases/download/v0.3.4/QiduReader-Full-0.4.0-preview07.apk)**
+**[下载 Full 书源版 · 0.4.0-preview08（1.23 MiB）](https://github.com/George01230123/QiduReader-Android/releases/download/v0.3.5/QiduReader-Full-0.4.0-preview08.apk)**
 
 想导入书源、搜书或在线阅读，选 Full。安装后打开「栖读 Full」，点「添加书源或试读示例」。支持本地 TXT 和 EPUB。书源功能仍在预览阶段。
 
-**[下载 Lite 离线版 · 0.3.4（57 KB）](https://github.com/George01230123/QiduReader-Android/releases/download/v0.3.4/QiduReader-Lite-0.3.4.apk)**
+**[下载 Lite 离线版 · 0.3.5（49 KB）](https://github.com/George01230123/QiduReader-Android/releases/download/v0.3.5/QiduReader-Lite-0.3.5.apk)**
 
 只读本地 TXT 和 EPUB，选 Lite。无联网权限。首页「书源」可打开已安装的 Full，设置里也可以直接下载 Full。
 
 两个版本需要 Android 8.0 及以上，可同时安装。书架、书签和进度互相独立。保留原书和原应用，避免丢失进度。只安装 .apk 文件，.sha256 文件用于校验。
 
-[Full 校验值](https://github.com/George01230123/QiduReader-Android/releases/download/v0.3.4/QiduReader-Full-0.4.0-preview07.apk.sha256) · [Lite 校验值](https://github.com/George01230123/QiduReader-Android/releases/download/v0.3.4/QiduReader-Lite-0.3.4.apk.sha256) · [全部版本](https://github.com/George01230123/QiduReader-Android/releases)
+[Full 校验值](https://github.com/George01230123/QiduReader-Android/releases/download/v0.3.5/QiduReader-Full-0.4.0-preview08.apk.sha256) · [Lite 校验值](https://github.com/George01230123/QiduReader-Android/releases/download/v0.3.5/QiduReader-Lite-0.3.5.apk.sha256) · [全部版本](https://github.com/George01230123/QiduReader-Android/releases)
 阅读页顶部有小书签标签，点击后会显示较大的成功提示。阅读方式和更新选项位于主页面右下角设置。Full 自动更新默认关闭。用户开启后，仅在书架显示且满 24 小时检查一次，不在后台定时运行；只显示下载页，由用户决定是否安装。Lite 始终离线。
 
 ![书架右下角的设置入口](docs/home-settings.png)
@@ -60,7 +60,7 @@ APK 位于 build\outputs\apk\debug\QiduReader-debug.apk，脚本也会复制一�
 
 local.properties、Gradle 缓存和调试签名密钥不包含在交付包中。Android Studio 可生成本机 SDK 设置。若要让本机模拟器通过相同密钥覆盖安装，可将 -DebugKeystore 指向之前使用的调试密钥。不要把调试 APK 当作发布包。
 
-Linux 和 macOS 可运行以下命令生成未签名的 release 包。
+未提供发布签名环境变量时，release 包未签名。需要签名时，当前进程设置 QIDU_RELEASE_KEYSTORE、QIDU_RELEASE_KEY_ALIAS 和 QIDU_RELEASE_KEY_PASSWORD，再运行以下命令。密钥和密码不要提交到仓库。
 
 ~~~sh
 ./gradlew test assembleRelease

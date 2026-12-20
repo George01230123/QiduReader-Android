@@ -3,6 +3,10 @@ plugins {
 }
 
 def online = project.hasProperty('full')
+def releaseStore = System.getenv('QIDU_RELEASE_KEYSTORE')
+def releaseAlias = System.getenv('QIDU_RELEASE_KEY_ALIAS')
+def releasePassword = System.getenv('QIDU_RELEASE_KEY_PASSWORD')
+def hasReleaseSigning = releaseStore && releaseAlias && releasePassword
 
 android {
     buildFeatures { buildConfig true }
@@ -14,9 +18,24 @@ android {
         manifestPlaceholders = [entry: online ? 'io.qidu.FullMain' : 'io.qidu.Main', title: online ? '栖读 Full' : '栖读']
         minSdk 26
         targetSdk 35
-        versionCode 10
-        versionName online ? '0.4.0-preview07' : '0.3.4'
+        versionCode 11
+        versionName online ? '0.4.0-preview08' : '0.3.5'
 
+    }
+
+    if (hasReleaseSigning) {
+        signingConfigs {
+            qiduRelease {
+                storeFile file(releaseStore)
+                storeType 'PKCS12'
+                storePassword releasePassword
+                keyAlias releaseAlias
+                keyPassword releasePassword
+            }
+        }
+        buildTypes {
+            release { signingConfig signingConfigs.qiduRelease }
+        }
     }
 
     if (project.hasProperty("qiduDebugKey")) {

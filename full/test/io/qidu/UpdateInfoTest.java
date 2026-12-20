@@ -27,6 +27,25 @@ public class UpdateInfoTest{
   assertNull(UpdateInfo.best(both,"0.4.0-preview07",true));
   assertEquals("0.3.4",UpdateInfo.best(both,"0.3.3",false).version);
  }
+ @Test public void newFullAndLiteReleaseAssetsSelectTheCorrectUpgrade()throws Exception{
+  JSONArray assets=new JSONArray()
+   .put(new JSONObject().put("name","QiduReader-Full-0.4.0-preview08.apk"))
+   .put(new JSONObject().put("name","QiduReader-Full-0.4.0-preview08.apk.sha256"))
+   .put(new JSONObject().put("name","QiduReader-Lite-0.3.5.apk"))
+   .put(new JSONObject().put("name","QiduReader-Lite-0.3.5.apk.sha256"));
+  JSONArray releases=new JSONArray()
+   .put(new JSONObject().put("tag_name","v0.3.5").put("draft",false).put("prerelease",false).put("assets",assets))
+   .put(new JSONObject().put("tag_name","v0.4.0-preview08").put("draft",false).put("prerelease",true)
+    .put("assets",new JSONArray().put(new JSONObject().put("name","QiduReader-Full-0.4.0-preview08.apk"))));
+
+  UpdateInfo full=UpdateInfo.best(releases,"0.4.0-preview07",true);
+  UpdateInfo lite=UpdateInfo.best(releases,"0.3.4",false);
+
+  assertEquals("0.4.0-preview08",full.version);
+  assertEquals("https://github.com/George01230123/QiduReader-Android/releases/download/v0.3.5/QiduReader-Full-0.4.0-preview08.apk",full.download);
+  assertEquals("0.3.5",lite.version);
+  assertEquals("https://github.com/George01230123/QiduReader-Android/releases/download/v0.3.5/QiduReader-Lite-0.3.5.apk",lite.download);
+ }
  @Test public void rejectsMalformedAndUntrustedTags(){
   assertNull(UpdateInfo.parse("v3.0.0;https://evil",false));
   assertNull(UpdateInfo.parse("v0.4.1-preview01",false));

@@ -107,7 +107,7 @@ public class ReaderUiTest {
             assertNotNull(find(panel,"Full · 书源版  "+BuildConfig.VERSION_NAME));
         }else{
             assertNotNull(find(panel,"下载 Full 书源版"));
-            assertTrue(Main.FULL_APK.endsWith("QiduReader-Full-0.4.0-preview07.apk"));
+            assertTrue(Main.FULL_APK.endsWith("QiduReader-Full-0.4.0-preview08.apk"));
         }
         assertTrue(((RadioButton)find(panel,"左右翻页")).isChecked());
         panel.measure(View.MeasureSpec.makeMeasureSpec(720,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(1280,View.MeasureSpec.AT_MOST));

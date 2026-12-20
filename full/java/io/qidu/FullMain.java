@@ -567,7 +567,7 @@ public final class FullMain extends Main {
             if(selected.size()>Library.MAX_DOWNLOAD_BATCH){toast("单次最多选择 "+Library.MAX_DOWNLOAD_BATCH+" 章");return;}
             enqueueDownloads(c,selected);
         }));
-        displaySheet(l);
+        showSheet(l,-1);
     }
     void enqueueDownloads(Catalog c,List<Integer> selected){
         closePanel();LinearLayout progress=box(false);progress.setPadding(dp(24),dp(20),dp(24),dp(24));

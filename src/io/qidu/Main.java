@@ -109,7 +109,7 @@ public class Main extends Activity {
   homeSettingsButton();
  }
  static final String RELEASES="https://github.com/George01230123/QiduReader-Android/releases/";
- static final String FULL_APK=RELEASES+"download/v0.3.4/QiduReader-Full-0.4.0-preview07.apk";
+ static final String FULL_APK=RELEASES+"download/v0.4.0-preview08/QiduReader-Full-0.4.0-preview08.apk";
  String edition(){return "Lite · 离线版";}
  void sourceCenter(){
   try{
