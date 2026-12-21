@@ -13,16 +13,16 @@ import android.widget.*;
 final class ReaderMotion extends GestureDetector.SimpleOnGestureListener {
     static final int SCROLL=1, STILL=2, SLIDE=3, COVER=4, FOLD=5, AUTO=6;
     static final String[] modes={"","上下滚动","左右翻页","左右滑动","覆盖翻页","仿真翻页","自动滚动"};
-    static final String[] gestures={"左侧轻点","中央轻点","右侧轻点","双击","长按","音量键","横向滑动","分页时纵向滑动"};
+    static final String[] gestures={"左侧轻点","中央轻点","右侧轻点","双击","长按","音量键","横向滑动","分页时纵向滑动","屏幕边缘轻点"};
     static final String[] actions={"关闭","上一页","下一页","菜单","添加书签","目录","选取文字"};
     static final String[] directions={"关闭","正常","反向"};
-    static final int[] defaults={1,3,2,0,6,0,1,0};
+    static final int[] defaults={1,3,2,0,6,0,1,0,0};
     static final String prefix="gesture.";
     final Main m;
     final Pages pages;
     final boolean paged;
     final int effect;
-    boolean stop,consumed,paused,touching;
+    boolean stop,consumed,paused,touching,edgeTouch;
     float pending;
     long lastTick;
 
@@ -35,7 +35,8 @@ final class ReaderMotion extends GestureDetector.SimpleOnGestureListener {
     }
     static int setting(Main m,int i){
         int n=m.prefs.getInt(prefix+i,defaults[i]);
-        return n>=0&&n<(i>=5?directions:actions).length?n:defaults[i];
+        boolean directionsList=i>=5&&i<=7;
+        return n>=0&&n<(directionsList?directions:actions).length?n:defaults[i];
     }
     GestureDetector detector(){
         GestureDetector d=new GestureDetector(m,this);
@@ -71,6 +72,11 @@ final class ReaderMotion extends GestureDetector.SimpleOnGestureListener {
     }
     boolean single(MotionEvent e){
         if(stop||!ready())return false;
+        if(edgeTouch){
+            perform(setting(m,8),e);
+            edgeTouch=false;
+            return true;
+        }
         TextView tv=at(e);
         if(tv!=null&&tv.getText() instanceof Spanned){
             int pos=tv.getOffsetForPosition(e.getX()-tv.getLeft(),e.getY()-tv.getTop());
@@ -197,7 +203,7 @@ final class ReaderMotion extends GestureDetector.SimpleOnGestureListener {
         l.addView(m.label("滚动模式默认按上中下轻点。自定义任一点击区后，所有模式按左中右轻点。启用双击会稍等再执行单击。",13,m.muted));
         for(int i=0;i<gestures.length;i++){
             final int key=i;
-            String[] options=i>=5?directions:actions;
+            String[] options=i>=5&&i<=7?directions:actions;
             LinearLayout row=m.box(true);l.addView(row);m.weight(row,m.label(gestures[i],15,m.ink));
             TextView button=m.label(options[setting(m,i)],16,m.accent);
             button.setGravity(Gravity.CENTER);button.setMinHeight(m.dp(48));button.setMinWidth(m.dp(94));

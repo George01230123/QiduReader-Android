@@ -321,4 +321,13 @@ public class ReaderUiTest {
         int start=m.book.rows.get(1).start;
         m.navigation.jump(start+2);draw();assertEquals(start+1,m.current());
     }
+    @Test public void readerMenuExposesMoreSettings()throws Exception{
+        Pages p=book("第一章 设置\n正文。");
+        m.menu();
+        TextView more=find(m.panel.getWindow().getDecorView(),"更多设置");
+        assertNotNull(more);more.performClick();
+        assertNotNull(find(m.panel.getWindow().getDecorView(),"设置"));
+        m.closePanel();
+    }
+
 }

@@ -539,6 +539,7 @@ public class Main extends Activity {
   weight(tools,action("主题",()->new ReaderStylePanel(this).showThemes()));
   weight(tools,action("排版",this::typography));
   weight(tools,action("翻页",this::chooseMode));
+  weight(tools,action("更多设置",()->{closePanel();homeSettings();}));
 
   weight(tools,action(night?"日间":"夜间",()->{
    if(!night)prefs.edit().putString("lastDay",style.theme).apply();
@@ -610,7 +611,6 @@ public class Main extends Activity {
  @Override public void onTrimMemory(int level){
   super.onTrimMemory(level);
   if(level>=TRIM_MEMORY_RUNNING_LOW){
-   if(list instanceof Pages)((Pages)list).transition.clear();
    if(list instanceof Pages)((Pages)list).transition.clear();
    cache.clear();if(book!=null)cache.reset(book,layoutKey());
    if(themes!=null)themes.trim();

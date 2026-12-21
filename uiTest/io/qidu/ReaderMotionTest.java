@@ -91,4 +91,20 @@ public class ReaderMotionTest {
         assertTrue(pages.motion.volume(down));ui.draw();assertEquals(0,m.current());
         m.menu();assertFalse(pages.motion.volume(down));
     }
+    @Test public void edgeTapIsConfigurableAndSafeByDefault(){
+        long now=SystemClock.uptimeMillis();
+        MotionEvent down=MotionEvent.obtain(now,now,MotionEvent.ACTION_DOWN,2,420,0);
+        MotionEvent up=MotionEvent.obtain(now,now+40,MotionEvent.ACTION_UP,2,420,0);
+        pages.dispatchTouchEvent(down);pages.dispatchTouchEvent(up);down.recycle();up.recycle();
+        assertNull(m.panel);
+        m.prefs.edit().putInt("gesture.8",3).apply();
+        m.taps=pages.motion.detector();
+        now=SystemClock.uptimeMillis();
+        down=MotionEvent.obtain(now,now,MotionEvent.ACTION_DOWN,2,420,0);
+        up=MotionEvent.obtain(now,now+40,MotionEvent.ACTION_UP,2,420,0);
+        pages.dispatchTouchEvent(down);pages.dispatchTouchEvent(up);down.recycle();up.recycle();
+        assertNotNull(m.panel);
+        m.closePanel();
+    }
+
 }

@@ -63,11 +63,13 @@ final class Pages extends ListView {
                 right=Math.max(right,insets.getSystemGestureInsets().right);
             }
             edge=startX<left||startX>getWidth()-right;
+            motion.edgeTouch=edge;
         }
         if(event.getPointerCount()>1)multi=true;
         owner.taps.onTouchEvent(event);
         if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){
             motion.touching=false;motion.schedule();
+            if(action==MotionEvent.ACTION_CANCEL)motion.edgeTouch=false;
             if(action==MotionEvent.ACTION_UP&&!multi&&!edge)
                 motion.swipe(event.getX()-startX,event.getY()-startY);
         }
