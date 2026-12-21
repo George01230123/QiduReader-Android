@@ -17,6 +17,7 @@ import io.qidu.Library.Catalog;
 
 public final class FullMain extends Main {
     static final int SOURCE_FILE_LIMIT=2*1024*1024;
+    static final String TICKMAO_GITHUB_RAW="https://raw.githubusercontent.com/tickmao/Novel/master/sources/legado/full.json";
     Library library;
     DownloadQueue downloadQueue;
     Catalog currentBook;
@@ -251,6 +252,7 @@ public final class FullMain extends Main {
         LinearLayout actions=box(true);l.addView(actions);
         weight(actions,action("书源仓库",this::repositories));
         weight(actions,action("导出规则 JSON",this::exportBackup));
+        l.addView(button("网络诊断",this::networkDiagnostics));
         List<Library.SourceEntry> all=library.sources();
         String demoId=Library.sourceId(Source.DEMO,"栖读示例 · 离线");
         boolean hasDemo=false;for(Library.SourceEntry source:all)if(source.id.equals(demoId)){hasDemo=true;break;}
@@ -326,9 +328,27 @@ public final class FullMain extends Main {
         startActivityForResult(save,72);
     }
     Repository repository(){return new Repository(okhttp3.Dns.SYSTEM,getSystemService(android.net.ConnectivityManager.class));}
+    void networkDiagnostics(){
+        LinearLayout l=sheet("网络诊断");
+        l.addView(label("分别检测 DNS、各 IPv4/IPv6 地址的 TCP、TLS、HTTPS 状态和 JSON 解析。仅连接经过公网校验的地址，不关闭证书或主机名验证。诊断报告包含完整 URL，可能含私密参数，请勿直接分享。",13,muted));
+        EditText address=entry("HTTPS JSON 地址");
+        address.setText("https://cdn.jsdelivr.net/gh/tickmao/Novel@master/sources/legado/full.json");
+        l.addView(address);
+        l.addView(button("开始诊断",()->{
+            String raw=address.getText().toString().trim();
+            run("分阶段网络诊断",()->NetworkDiagnostics.run(raw),report->{
+                LinearLayout result=sheet("网络诊断结果");
+                TextView detail=label(report,14,ink);detail.setTextIsSelectable(true);detail.setGravity(Gravity.TOP);
+                detail.setPadding(dp(8),dp(8),dp(8),dp(8));
+                ScrollView scroll=new ScrollView(this);scroll.addView(detail);result.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+                result.addView(action("关闭",this::closePanel));showSheet(result,-1);
+            });
+        }));
+        displaySheet(l);
+    }
     void repositories(){
         LinearLayout l=sheet("书源仓库");
-        l.addView(label("保存 HTTPS JSON 仓库地址。更新时会先检查内容，再由你确认导入。",14,ink));
+        l.addView(label("可保存多个主用或备用 HTTPS JSON 地址。每个地址独立下载并完整校验 JSON，确认后才导入，不自动切换到未知镜像。",14,ink));
         EditText address=entry("仓库 JSON 的 HTTPS 地址");l.addView(address);
         l.addView(button("添加仓库",()->{
             try{
@@ -339,11 +359,18 @@ public final class FullMain extends Main {
                 repos.add(url);library.db.edit().putStringSet("sourceRepos",repos).apply();repositories();
             }catch(Exception e){fail(e);}
         }));
+        l.addView(button("添加 tickmao/Novel 官方 GitHub Raw 备用地址",()->{
+            TreeSet<String> repos=new TreeSet<>(library.db.getStringSet("sourceRepos",Collections.emptySet()));
+            if(repos.contains(TICKMAO_GITHUB_RAW)){toast("备用地址已添加");return;}
+            if(repos.size()>=20){toast("最多保存 20 个仓库地址");return;}
+            repos.add(TICKMAO_GITHUB_RAW);library.db.edit().putStringSet("sourceRepos",repos).apply();repositories();
+        }));
         TreeSet<String> repos=new TreeSet<>(library.db.getStringSet("sourceRepos",Collections.emptySet()));
         if(repos.isEmpty())l.addView(label("还没有仓库。你也可以直接导入单个书源文件。",13,muted));
         for(String url:repos){
             LinearLayout row=box(true);l.addView(row);
-            weight(row,label(HttpUrl.get(url).host(),14,ink));
+            String repositoryName=url.equals(TICKMAO_GITHUB_RAW)?"GitHub Raw · tickmao/Novel":HttpUrl.get(url).host();
+            weight(row,label(repositoryName,14,ink));
             row.addView(action("更新",()->new AlertDialog.Builder(this).setTitle("读取书源仓库？")
                 .setMessage("将从 "+HttpUrl.get(url).host()+" 下载 JSON。下载内容不会自动执行脚本，也不会自动保存。")
                 .setNegativeButton("取消",null).setPositiveButton("继续",(d,w)->run("读取书源仓库",()->review(repository().load(url)),Runnable::run)).show()));

@@ -163,9 +163,9 @@ final class DownloadQueue implements AutoCloseable {
             else{schedule(0);notifyChanged();}
         }
     }
-    private static boolean transientError(Exception error){
+    static boolean transientError(Exception error){
         if(error instanceof Source.Invalid)
-            return message(error).matches("网站返回 HTTP (408|429|5[0-9]{2}).*");
+            return message(error).matches("(?s).*HTTP (408|429|5[0-9]{2}).*");
         return error instanceof IOException&&!(error instanceof SSLException)&&!(error instanceof Repository.Blocked);
     }
     static String message(Exception error){
@@ -174,7 +174,7 @@ final class DownloadQueue implements AutoCloseable {
             error instanceof Repository.Blocked?"网站地址被公网安全策略拦截":
             error instanceof java.net.UnknownHostException?"域名解析失败":
             error instanceof java.net.SocketTimeoutException?"网络请求超时":
-            error instanceof IOException?"网络请求失败，请检查连接后重试":error.getMessage();
+            error instanceof IOException?Repository.explain(error):error.getMessage();
         if(value==null||value.trim().isEmpty())value="章节下载失败";
         return value.substring(0,Math.min(240,value.length()));
     }

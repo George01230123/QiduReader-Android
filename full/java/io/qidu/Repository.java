@@ -37,6 +37,7 @@ final class Repository extends okhttp3.EventListener {
     @Override public void secureConnectEnd(Call call,Handshake hs){
         if(hs!=null)trace.append("TLS ").append(hs.tlsVersion()).append('\n');
     }
+    String diagnosticTrace(){return trace.toString();}
     static List<InetAddress> filter(List<InetAddress> answers,StringBuilder log)throws UnknownHostException{
         if(answers==null||answers.isEmpty())throw new UnknownHostException("DNS 未返回地址");
         Set<InetAddress> safe=new LinkedHashSet<>();
@@ -72,16 +73,29 @@ final class Repository extends okhttp3.EventListener {
     }
     static String explain(Exception e){
         if(e instanceof Failure)return e.getMessage();
-        if(e instanceof Blocked)return "目标 IP 被安全策略拦截。请检查 DNS 或 VPN 是否返回了内网、保留或虚拟地址。";
+        if(e instanceof Blocked)return "目标 DNS 地址均属于私有、环回、链路本地或保留范围，已由安全策略（SSRF 防护）拦截。请确认域名解析结果为合法公网地址。";
         if(e instanceof DnsTimeout)return "DNS 解析超时，请检查网络或私人 DNS 设置。";
         if(e instanceof UnknownHostException)return "DNS 解析失败，请检查域名、网络和私人 DNS 设置。";
         if(e instanceof SSLPeerUnverifiedException||e instanceof SSLHandshakeException)return "TLS 握手或证书验证失败，请核对域名和设备时间。";
         if(e instanceof SSLException)return "TLS 安全连接失败。";
         if(e instanceof InterruptedIOException)return "网络连接或读取超时，请稍后重试。";
-        if(e instanceof NoRouteToHostException||e instanceof ConnectException||e instanceof SocketException)return "网络不可达或连接已断开，请检查网络。";
+        if(e instanceof SocketException&&hasResetMessage(e))return "TCP 连接收到 Connection reset，连接在 HTTP/TLS 响应前被重置。可重试或更换网络路径，安全校验仍保持启用。";
+        if(e instanceof ConnectException)return "TCP 连接失败，尚未收到 HTTP 响应。请检查目标服务或网络路由。";
+        if(e instanceof NoRouteToHostException)return "TCP 网络路由不可达（网络不可达），尚未建立 TLS。";
+        if(e instanceof SocketException)return "TCP 连接失败："+safeMessage(e)+"。";
+
         if(e instanceof Source.Invalid)return e.getMessage();
         if(e instanceof org.json.JSONException)return "仓库 JSON 格式错误。";
         return "无法读取数据，请检查网络、服务器状态或文件。";
+    }
+    private static boolean hasResetMessage(Throwable e){
+        for(Throwable t=e;t!=null;t=t.getCause()){
+            String m=t.getMessage();if(m!=null&&m.toLowerCase(Locale.ROOT).contains("connection reset"))return true;
+        }
+        return false;
+    }
+    private static String safeMessage(Throwable e){
+        String m=e.getMessage();return m==null||m.isEmpty()?"SocketException":m.substring(0,Math.min(180,m.length()));
     }
     static HttpUrl address(String raw)throws Source.Invalid{
         try{return Source.url(raw,null);}
@@ -115,7 +129,7 @@ final class Repository extends okhttp3.EventListener {
                         trace.append("重定向 ").append(url).append('\n');
                         continue;
                     }
-                    if(!r.isSuccessful()||r.body()==null)throw new Source.Invalid("HTTP 请求失败，状态码 "+r.code());
+                    if(!r.isSuccessful()||r.body()==null)throw new Source.Invalid(Source.httpError(r.code()));
                     return RuleStream.read(r.body().byteStream());
                 }finally{if(group!=null)group.remove(call);}
             }

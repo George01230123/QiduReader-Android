@@ -89,6 +89,12 @@ public class DownloadQueueTest {
         assertEquals(2,library.downloadTasks().get(0).attempts);
     }
 
+    @Test public void classifiedHttpRateLimitStillRetriesAndConnectionResetMessageIsSpecific(){
+        assertTrue(DownloadQueue.transientError(new Source.Invalid(Source.httpError(429))));
+        assertTrue(DownloadQueue.transientError(new Source.Invalid(Source.httpError(503))));
+        assertTrue(DownloadQueue.message(new java.net.SocketException("Connection reset")).contains("Connection reset"));
+    }
+
     @Test public void transientFailureRetriesWithoutManualInput() throws Exception {
         library.enqueueDownloads(catalog(1),List.of(0));
         AtomicInteger attempts=new AtomicInteger();

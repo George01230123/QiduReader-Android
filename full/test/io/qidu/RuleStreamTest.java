@@ -10,6 +10,11 @@ public class RuleStreamTest {
     private static RuleStream.Result parse(String json) throws Exception {
         return RuleStream.read(new ByteArrayInputStream(json.getBytes(StandardCharsets.UTF_8)));
     }
+    @Test public void diagnosticsParsesJsonOnlyAfterSuccessfulDownload() throws Exception {
+        String result=NetworkDiagnostics.parseJson(Demo.json);
+        assertTrue(result.contains("1 条"));
+        assertThrows(Source.Invalid.class,()->NetworkDiagnostics.parseJson("<html>reset</html>"));
+    }
     @Test public void acceptsSingleSourceWithBomAndEscapedPunctuation() throws Exception {
         String json=Demo.json.replaceFirst("\\{", "{ \"metadata\": [true,false,null,-2.3e+4],");
         assertEquals(1,parse("\ufeff \n"+json).good.size());

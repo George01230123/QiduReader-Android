@@ -1,10 +1,10 @@
 # 栖读 · Qidu Reader for Android
 
-**[下载 Full 书源版 · 0.4.0-preview14](https://github.com/George01230123/QiduReader-Android/releases/download/v0.4.0-preview14/QiduReader-Full-0.4.0-preview14.apk)**
+**[下载 Full 书源版 · 0.4.0-preview15](https://github.com/George01230123/QiduReader-Android/releases/download/v0.4.0-preview15/QiduReader-Full-0.4.0-preview15.apk)**
 
-[翻页、手势与阅读笔记](docs/reader-preview14.md) · 长按正文可选字、高亮和记笔记，点击底部百分比可查看进度与历史。
+[翻页、手势与阅读笔记](docs/network-preview16.md) · 长按正文可选字、高亮和记笔记，点击底部百分比可查看进度与历史。
 
-[阅读排版与字体说明](docs/reader-preview12.md) · 阅读时点「菜单 → 排版」即可调整当前页面。
+[阅读排版与字体说明](docs/reader-preview12.md) · 网络故障定位与实测范围见 [网络专项报告](docs/network-preview16.md) · 阅读时点「菜单 → 排版」即可调整当前页面。
 
 想导入书源、搜书或在线阅读，选 Full。安装后打开「栖读 Full」，点「添加书源或试读示例」。支持本地 TXT 和 EPUB。书源功能仍在预览阶段。可在目录点「一键下载全部章节」，从首页「下载管理」查看进度。[下载说明](docs/preview.md)
 
@@ -14,7 +14,7 @@
 
 两个版本需要 Android 8.0 及以上，可同时安装。书架、书签和进度互相独立。保留原书和原应用，避免丢失进度。只安装 .apk 文件，.sha256 文件用于校验。
 
-[Full 校验值](https://github.com/George01230123/QiduReader-Android/releases/download/v0.4.0-preview14/QiduReader-Full-0.4.0-preview14.apk.sha256) · [Lite 校验值](https://github.com/George01230123/QiduReader-Android/releases/download/v0.3.5/QiduReader-Lite-0.3.5.apk.sha256) · [全部版本](https://github.com/George01230123/QiduReader-Android/releases)
+[Full 校验值](https://github.com/George01230123/QiduReader-Android/releases/download/v0.4.0-preview15/QiduReader-Full-0.4.0-preview15.apk.sha256) · [Lite 校验值](https://github.com/George01230123/QiduReader-Android/releases/download/v0.3.5/QiduReader-Lite-0.3.5.apk.sha256) · [全部版本](https://github.com/George01230123/QiduReader-Android/releases)
 阅读页顶部有小书签标签，点击后会显示较大的成功提示。阅读方式和更新选项位于主页面右下角设置。Full 自动更新默认关闭。用户开启后，仅在书架显示且满 24 小时检查一次，不在后台定时运行；只显示下载页，由用户决定是否安装。Lite 始终离线。
 
 ![书架右下角的设置入口](docs/home-settings.png)

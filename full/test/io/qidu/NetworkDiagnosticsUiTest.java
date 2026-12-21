@@ -1,0 +1,44 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package io.qidu;
+
+import android.view.*;
+import android.widget.*;
+import org.junit.*;
+import org.junit.runner.RunWith;
+import org.robolectric.*;
+import org.robolectric.android.controller.ActivityController;
+import org.robolectric.annotation.*;
+import static org.junit.Assert.*;
+
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk=34,qualifiers="w360dp-h720dp-port-xhdpi")
+public class NetworkDiagnosticsUiTest {
+    ActivityController<FullMain> controller;
+    FullMain main;
+    @Before public void open(){
+        controller=Robolectric.buildActivity(FullMain.class).setup();main=controller.get();
+    }
+    @After public void close(){if(controller!=null)controller.pause().stop().destroy();}
+    TextView find(View root,String text){
+        if(root instanceof TextView&&text.contentEquals(((TextView)root).getText()))return (TextView)root;
+        if(root instanceof ViewGroup)for(int i=0;i<((ViewGroup)root).getChildCount();i++){
+            TextView hit=find(((ViewGroup)root).getChildAt(i),text);if(hit!=null)return hit;
+        }
+        return null;
+    }
+    EditText findEdit(View root){
+        if(root instanceof EditText)return (EditText)root;
+        if(root instanceof ViewGroup)for(int i=0;i<((ViewGroup)root).getChildCount();i++){
+            EditText hit=findEdit(((ViewGroup)root).getChildAt(i));if(hit!=null)return hit;
+        }
+        return null;
+    }
+    @Test public void diagnosticToolIsAccessibleFromSourceManagement(){
+        main.manage();
+        TextView button=find(main.panel.getWindow().getDecorView(),"网络诊断");assertNotNull(button);button.performClick();
+        EditText url=findEdit(main.panel.getWindow().getDecorView());assertNotNull(url);
+        assertTrue(url.getText().toString().contains("cdn.jsdelivr.net"));
+        assertNotNull(find(main.panel.getWindow().getDecorView(),"开始诊断"));
+        main.closePanel();
+    }
+}

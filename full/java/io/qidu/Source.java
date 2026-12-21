@@ -65,17 +65,42 @@ final class Source {
             ||a.isLinkLocalAddress()||a.isMulticastAddress())return false;
         byte[] b=a.getAddress();int x=b[0]&255,y=b[1]&255;
         if(b.length==16){
-            int prefix=((b[2]&255)<<8)|(b[3]&255);
-            return (x&224)==32 && !(x==63&&y==255&&prefix<4096) && !(x==63&&y==254) && !(x==32&&(y==2||y==1&&(prefix<512||prefix==0xdb8)));
+            int second=((b[2]&255)<<8)|(b[3]&255);
+            // RFC 6052 well-known NAT64 prefix. Validate the embedded IPv4 too,
+            // so a synthesized private or reserved destination cannot bypass SSRF checks.
+            if((b[0]&255)==0x00&&(b[1]&255)==0x64&&(b[2]&255)==0xff&&(b[3]&255)==0x9b){
+                for(int i=4;i<12;i++)if(b[i]!=0)return false;
+                try{return allowed(InetAddress.getByAddress(Arrays.copyOfRange(b,12,16)));}
+                catch(UnknownHostException invalid){return false;}
+            }
+            // IANA global exceptions within 2001::/23 and more-specific global allocations.
+            if((b[0]&255)==0x20&&(b[1]&255)==0x01&&second==1){
+                boolean restZero=true;for(int i=4;i<15;i++)restZero&=b[i]==0;
+                int tail=b[15]&255;
+                if(restZero&&tail>=1&&tail<=3)return true;
+            }
+            if((b[0]&255)==0x20&&(b[1]&255)==0x01&&second==3)return true; // 2001:3::/32
+            if((b[0]&255)==0x20&&(b[1]&255)==0x01&&second==4&&(b[4]&255)==1&&(b[5]&255)==0x12)return true;
+            if((b[0]&255)==0x20&&(b[1]&255)==0x01&&b[2]==0&&(((b[3]&255)&0xf0)==0x20||((b[3]&255)&0xf0)==0x30))return true;
+            return (x&224)==32 && !(x==63&&y==255&&second<4096) && !(x==63&&y==254)
+                && !(x==32&&(y==2||y==1&&(second<512||second==0xdb8)));
         }
-        return x!=0&&x<224&&!(x==100&&y>=64&&y<128)&&!(x==198&&(y==18||y==19))
+        boolean globalException=x==192&&y==0&&(b[2]&255)==0&&((b[3]&255)==9||(b[3]&255)==10);
+        return globalException||x!=0&&x<224&&!(x==100&&y>=64&&y<128)&&!(x==198&&(y==18||y==19))
             &&!(x==192&&(y==0&&(b[2]==0||b[2]==2)||y==88&&(b[2]&255)==99))&&!(x==198&&y==51&&(b[2]&255)==100)&&!(x==203&&y==0&&(b[2]&255)==113);
     }
     static final OkHttpClient client=new OkHttpClient.Builder()
         .proxy(Proxy.NO_PROXY).dns(host->Repository.filter(Dns.SYSTEM.lookup(host),null)).protocols(Collections.singletonList(Protocol.HTTP_1_1))
-        .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
+        .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(true)
         .callTimeout(14,TimeUnit.SECONDS).connectTimeout(6,TimeUnit.SECONDS).build();
 
+    static String httpError(int code){
+        if(code==403)return "HTTP 403：服务器拒绝访问。";
+        if(code==404)return "HTTP 404：仓库或页面不存在。";
+        if(code==429)return "HTTP 429：服务器限制了请求频率，请稍后重试。";
+        if(code>=500)return "HTTP "+code+"：服务器暂时失败，请稍后重试。";
+        return "HTTP 请求失败，状态码 "+code+"。";
+    }
     static String read(InputStream in,int limit)throws IOException{
         try(InputStream input=in;ByteArrayOutputStream out=new ByteArrayOutputStream()){
             byte[] buf=new byte[8192];
@@ -95,7 +120,7 @@ final class Source {
         Request request=new Request.Builder().url(u).header("User-Agent","QiduReader/0.4").build();
         Call call=http.newCall(request);CallGroup group=CALL_GROUP.get();if(group!=null)group.add(call);
         try(Response r=call.execute()){
-            if(!r.isSuccessful()||r.body()==null)throw new Invalid("网站返回 HTTP "+r.code()+"，不跟随重定向");
+            if(!r.isSuccessful()||r.body()==null)throw new Invalid(httpError(r.code())+"不跟随重定向");
             return read(r.body().byteStream(),max);
         }finally{if(group!=null)group.remove(call);}
     }
