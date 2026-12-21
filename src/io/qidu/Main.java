@@ -91,6 +91,8 @@ public class Main extends Activity {
  boolean firstDisplay=true;
  public void onCreate(Bundle state){
   super.onCreate(state);prefs=getSharedPreferences("reader",0);root=new File(getFilesDir(),"books");root.mkdirs();
+  personal=new PersonalLibrary(this);
+  personal.syncLocal(root,prefs);
   settings=new ReaderSettings(prefs);fonts=new ReaderFonts(this);themes=new ReaderThemes(this);
   style=settings.load(null);
   io.execute(()->{File[] fs=root.listFiles();if(fs!=null)for(File f:fs)if(f.getName().startsWith("tmp"))remove(f);});
@@ -127,7 +129,8 @@ public class Main extends Activity {
    item.addView(label(progress,14,i==0?color("#D1E8DB"):muted));
    item.setOnClickListener(v->open(k));
    item.setOnLongClickListener(v->{new AlertDialog.Builder(this).setTitle("移出《"+name+"》？").setMessage("会删除应用内副本、进度、书签、高亮和笔记。请先导出需要的笔记，原文件不受影响。").setNegativeButton("取消",null).setPositiveButton("移出",(d,w)->{
-    remove(f);SharedPreferences.Editor ed=prefs.edit();for(String key:prefs.getAll().keySet())if(key.startsWith(k))ed.remove(key);ed.commit();shelf();
+    remove(f);if(personal!=null)personal.remove(k);
+    SharedPreferences.Editor ed=prefs.edit();for(String key:prefs.getAll().keySet())if(key.startsWith(k))ed.remove(key);ed.commit();shelf();
    }).show();return true;});body.addView(item,-1,-2);
   }
   homeSettingsButton();
@@ -135,6 +138,14 @@ public class Main extends Activity {
  static final String RELEASES="https://github.com/George01230123/QiduReader-Android/releases/";
  static final String FULL_APK=RELEASES+"download/v0.4.0-preview08/QiduReader-Full-0.4.0-preview08.apk";
  String edition(){return "Lite · 离线版";}
+ void openLibrary(){if(personal==null){toast("书库尚未准备好");return;}new PersonalLibraryPanel(this).show();}
+ void openLibraryEntry(PersonalLibrary.Entry entry){
+  if(PersonalLibrary.KIND_LOCAL.equals(entry.kind))open(entry.id);else toast("在线书籍请在 Full 版本中打开");
+ }
+ void applyLibraryMetadata(PersonalLibrary.Entry entry,String title,String author,String description){
+  if(entry!=null&&PersonalLibrary.KIND_LOCAL.equals(entry.kind)&&title!=null&&!title.isEmpty())
+   prefs.edit().putString(entry.id+"name",title).apply();
+ }
  void sourceCenter(){
   try{
    startActivity(new Intent().setClassName("io.qidu.full","io.qidu.FullMain")
@@ -149,6 +160,8 @@ public class Main extends Activity {
   LinearLayout dock=box(true);dock.setPadding(dp(16),dp(6),dp(16),dp(10));
   TextView name=label(edition(),13,muted);
   weight(dock,name);
+  TextView libraryButton=action("书库",this::openLibrary);round(libraryButton,accent,22);libraryButton.setTextColor(paper);
+  dock.addView(libraryButton,dp(84),dp(48));
   TextView sources=action("书源",this::sourceCenter);round(sources,accent,22);sources.setTextColor(paper);
   dock.addView(sources,dp(84),dp(48));dock.addView(action("⚙ 设置",this::homeSettings));
   page.addView(dock,-1,-2);
@@ -193,7 +206,9 @@ public class Main extends Activity {
    if(dest.exists()){count[1]++;return k;}
    Book b=Book.build(tmp,name,null);
    if(!tmp.renameTo(dest))throw new IOException("无法保存，请检查剩余空间");
-   prefs.edit().putString(k+"name",name).putString(k+"format",b.encoding==null?"EPUB":"TXT").putLong(k+"time",System.currentTimeMillis()).commit();
+   long now=System.currentTimeMillis();
+   prefs.edit().putString(k+"name",name).putString(k+"format",b.encoding==null?"EPUB":"TXT").putLong(k+"time",now).commit();
+   if(personal!=null)personal.registerLocal(k,name,b.encoding==null?"EPUB":"TXT",dest,now);
    count[0]++;return k;
   }finally{remove(tmp);}
  }
@@ -227,7 +242,9 @@ public class Main extends Activity {
  Bookmarks marks;
  ReaderRecords records;
  ReaderNotes notes;
+ PersonalLibrary personal;
  final ReaderNavigation navigation=new ReaderNavigation(this);
+ String libraryBookId(){return id;}
  String readerTitle(){return prefs.getString(id+"name",book.name);}
  boolean onlineChapter(){return false;}
  private Book recordsBook;
@@ -303,11 +320,14 @@ public class Main extends Activity {
   }
   SharedPreferences.Editor e=prefs.edit().putInt(id+"pos",position).putString(id+"desc",chapter(i)+"   ·   "+percent).putString(id+"resource",row.source).putString(id+"encoding",book.encoding);
   try{String s=book.read(i);int a=Math.max(0,Math.min(s.length(),position-row.start));e.putString(id+"quote",s.substring(a,Math.min(s.length(),a+32)));}catch(Exception ignored){}
-  e.apply();last=SystemClock.uptimeMillis();
+  e.apply();
+  long now=System.currentTimeMillis();
+  if(personal!=null)personal.updateProgress(libraryBookId(),(int)Math.min(10000,Math.max(0,10000L*position/Math.max(1,book.length))),now);
+  last=SystemClock.uptimeMillis();
  }
  protected void onPause(){if(list instanceof Pages)((Pages)list).motion.stopAuto();navigation.remember();save();super.onPause();}
  protected void onResume(){super.onResume();if(list instanceof Pages)((Pages)list).motion.schedule();if(themes!=null)themes.update();}
- protected void onDestroy(){layoutHandler.removeCallbacksAndMessages(null);cache.clear();themes.close();epoch++;if(panel!=null)panel.dismiss();if(book!=null)book.close();super.onDestroy();}
+ protected void onDestroy(){layoutHandler.removeCallbacksAndMessages(null);cache.clear();themes.close();epoch++;if(panel!=null)panel.dismiss();if(book!=null)book.close();if(personal!=null)personal.close();super.onDestroy();}
  public void onBackPressed(){if(busy)return;if(footnote&&back>=0){goBack();return;}if(book!=null)shelf();else super.onBackPressed();}
  public void onConfigurationChanged(Configuration c){
   super.onConfigurationChanged(c);

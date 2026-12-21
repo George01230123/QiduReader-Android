@@ -35,6 +35,7 @@ public final class FullMain extends Main {
         DownloadApp app=(DownloadApp)getApplication();
         app.initialize();library=app.library;downloadQueue=app.queue;
         super.onCreate(state);
+        io.execute(()->syncPersonalOnlineLibrary());
         if(getIntent().getBooleanExtra("showSources",false))manage();
     }
     @Override protected void onDestroy(){nearby.clear();request++;updateHandler.removeCallbacksAndMessages(null);worker.shutdownNow();for(Source.CallGroup calls:activeCallGroups)calls.cancel();activeCallGroups.clear();super.onDestroy();}
@@ -107,6 +108,31 @@ public final class FullMain extends Main {
         });
         panel.addView(action("现在检查更新",()->checkUpdates(true)));
         panel.addView(label("不会静默下载或安装。离线 Lite 版仍不联网。",13,muted));
+    }
+    void syncPersonalOnlineLibrary(){
+        try{
+            for(String bid:library.books()){
+                Library.Catalog c=library.load(bid);
+                int downloaded=0;
+                for(String chapter:c.ids)if(library.cached(chapter))downloaded++;
+                personal.registerOnline(c.id,c.title,c.author,c.cover,"",c.sourceId,c.url,c.ids.size(),downloaded,
+                    library.db.getLong("time:"+c.id,0));
+            }
+        }catch(Exception ignored){}
+    }
+    @Override String libraryBookId(){return currentBook==null?super.libraryBookId():currentBook.id;}
+    @Override void openLibraryEntry(PersonalLibrary.Entry entry){
+        if(PersonalLibrary.KIND_LOCAL.equals(entry.kind)){super.openLibraryEntry(entry);return;}
+        String k=library.str("last:"+entry.id);
+        if(!k.isEmpty()&&library.cached(k)){open(k);return;}
+        loadCatalog(entry.id);
+    }
+    @Override void applyLibraryMetadata(PersonalLibrary.Entry entry,String title,String author,String description){
+        super.applyLibraryMetadata(entry,title,author,description);
+        if(entry!=null&&PersonalLibrary.KIND_ONLINE.equals(entry.kind)){
+            try{library.renameCatalog(entry.id,title);library.db.edit().putString("title:"+entry.id,title).apply();}
+            catch(Exception e){toast("目录标题已保存到个人书库，在线目录文件未更新");}
+        }
     }
     @Override File bookDir(String k){return k.startsWith("web_")?new File(library.root,k):super.bookDir(k);}
     @Override void open(String k){
@@ -502,7 +528,7 @@ public final class FullMain extends Main {
             t.setOnLongClickListener(v->{
                 new AlertDialog.Builder(this).setTitle("移除《"+name+"》？")
                     .setMessage("此书的缓存和阅读进度会一并删除。").setNegativeButton("取消",null)
-                    .setPositiveButton("移除",(d,i)->run("移除缓存",()->{library.remove(bid,prefs);return true;},b->{shelf();books();})).show();
+                    .setPositiveButton("移除",(d,i)->run("移除缓存",()->{library.remove(bid,prefs);if(personal!=null)personal.remove(bid);return true;},b->{shelf();books();})).show();
                 return true;
             });
             row.addView(action("目录",()->loadCatalog(bid)));

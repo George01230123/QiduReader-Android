@@ -393,7 +393,7 @@ final class Library implements AutoCloseable {
         return source(catalog.host);
     }
     static class Catalog {
-        final String id,title,host,url,sourceId;
+        final String id; String title; final String host,url,sourceId;
         final JSONArray rows;
         String cover="",author="",inspection="";
         Catalog report(String value){inspection=value;return this;}
@@ -444,6 +444,9 @@ final class Library implements AutoCloseable {
             }
         }
         return null;
+    }
+    synchronized void renameCatalog(String id,String title)throws Exception{
+        Catalog c=load(id);c.title=title==null?"":title;store(c);
     }
     synchronized void store(Catalog c)throws Exception{
         byte[] data=new JSONObject().put("inspection",c.inspection).put("cover",c.cover).put("author",c.author).put("name",c.title).put("url",c.url).put("rows",c.rows).put("sourceId",c.sourceId)
