@@ -21,7 +21,14 @@ final class NetworkTransport {
             +(u.query()!=null?"?[参数已隐藏]":"");
     }
     static boolean retryable(IOException e){
-        return !(e instanceof Source.Invalid||e instanceof UnknownHostException||e instanceof SSLException
+        if(e instanceof javax.net.ssl.SSLPeerUnverifiedException)return false;
+        for(Throwable cause=e;cause!=null;cause=cause.getCause())if(cause instanceof java.security.cert.CertificateException)return false;
+        if(e instanceof SSLException){
+            for(Throwable cause=e;cause!=null;cause=cause.getCause())if(cause instanceof SocketException||cause instanceof SocketTimeoutException||cause instanceof EOFException)return true;
+            if(e instanceof javax.net.ssl.SSLHandshakeException&&e.getMessage()!=null&&e.getMessage().toLowerCase(Locale.ROOT).contains("connection reset"))return true;
+            return false;
+        }
+        return !(e instanceof Source.Invalid||e instanceof UnknownHostException
             ||e instanceof java.net.ProtocolException||Thread.currentThread().isInterrupted())
             &&(e instanceof SocketException||e instanceof SocketTimeoutException||e instanceof EOFException);
     }
@@ -29,33 +36,51 @@ final class NetworkTransport {
         HttpUrl url=initial;
         long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(90);
         for(int hop=0;;hop++){
-            for(int attempt=0;;attempt++){
+            checkCancelled();
+            List<InetAddress> addresses=AddressHealth.order(url.host(),trace.lookup(url.host()));
+            int index=0, repeated=0;
+            for(;;){
                 checkCancelled();
                 if(System.nanoTime()>=deadline)throw new SocketTimeoutException("请求总时限已到");
-                List<InetAddress> addresses=trace.lookup(url.host());
+                InetAddress selected=addresses.get(index);
                 final String host=url.host();
-                // No pooled connection can bypass this hop's fresh address validation.
                 OkHttpClient http=base.newBuilder().dns(h->{
                     if(!host.equals(h))throw new UnknownHostException("目标域名改变");
-                    return addresses;
+                    return Collections.singletonList(selected);
                 }).eventListener(trace).connectionPool(new ConnectionPool(0,1,TimeUnit.SECONDS))
+                    .connectTimeout(Math.min(base.connectTimeoutMillis(),3000),TimeUnit.MILLISECONDS)
+                    .readTimeout(Math.min(base.readTimeoutMillis(),6000),TimeUnit.MILLISECONDS)
                     .callTimeout(Math.max(1,Math.min(base.callTimeoutMillis(),TimeUnit.NANOSECONDS.toMillis(deadline-System.nanoTime()))),TimeUnit.MILLISECONDS)
                     .retryOnConnectionFailure(false).followRedirects(false).followSslRedirects(false).build();
                 Request request=new Request.Builder().url(url).header("User-Agent","Mozilla/5.0 (Android) QiduReader/0.4")
                     .header("Referer",initial.newBuilder().encodedPath("/").query(null).fragment(null).build().toString()).build();
                 Call call=http.newCall(request);Source.CallGroup group=Source.currentGroup();if(group!=null)group.add(call);
+                trace.note("地址尝试 "+(index+1)+"/"+addresses.size()+" "+selected.getHostAddress());
                 try(Response response=call.execute()){
+                    AddressHealth.success(host,selected);
                     if(response.isRedirect()){
                         url=Repository.redirect(url,response.header("Location"),hop);
                         trace.note("重定向 "+redacted(url.toString()));break;
+                    }
+                    if((response.code()==408||response.code()>=500)&&repeated<2&&(group==null||!group.handlesRetries())&&response.header("Retry-After")==null){
+                        response.close();repeated++;
+                        trace.note("HTTP "+response.code()+"，有限退避重试 "+repeated+"/2");
+                        try{Thread.sleep(250L<<repeated);}catch(InterruptedException interrupted){Thread.currentThread().interrupt();throw new InterruptedIOException("已取消");}
+                        continue;
                     }
                     if(!response.isSuccessful()||response.body()==null)throw new Source.Invalid(Source.httpError(response.code()));
                     trace.parsing();
                     return reader.read(response);
                 }catch(IOException e){
-                    if(call.isCanceled()||group!=null&&group.handlesRetries()||attempt>=2||!retryable(e))throw e;
-                    trace.note("警告 瞬时连接失败，重新建立连接 "+(attempt+1)+"/2");
-                    try{Thread.sleep(250L<<attempt);}catch(InterruptedException interrupted){Thread.currentThread().interrupt();throw new InterruptedIOException("已取消");}
+                    if(call.isCanceled()||!retryable(e))throw e;
+                    if(index+1<addresses.size()){
+                        index++;trace.note("地址失败于 "+trace.failureStage()+"，切换下一合规地址");continue;
+                    }
+                    if(group!=null&&group.handlesRetries()||repeated>=2)throw e;
+                    repeated++;index=0;
+                    trace.note("已尝试全部地址；有限重试 "+repeated+"/2");
+                    try{Thread.sleep(250L<<repeated);}catch(InterruptedException interrupted){Thread.currentThread().interrupt();throw new InterruptedIOException("已取消");}
+                    addresses=AddressHealth.order(url.host(),trace.lookup(url.host()));
                 }finally{if(group!=null)group.remove(call);http.connectionPool().evictAll();}
             }
         }

@@ -38,7 +38,8 @@ public class NetworkDiagnosticsUiTest {
         TextView button=find(main.panel.getWindow().getDecorView(),"网络诊断");assertNotNull(button);button.performClick();
         EditText url=findEdit(main.panel.getWindow().getDecorView());assertNotNull(url);
         assertTrue(url.getText().toString().contains("cdn.jsdelivr.net"));
-        assertNotNull(find(main.panel.getWindow().getDecorView(),"开始诊断"));
+        for(String text:new String[]{"DNS 测试","IPv4 测试","IPv6 测试","TCP 测试","TLS 测试","HTTPS 测试","书源仓库测试","完整网络诊断"})
+            assertNotNull(text,find(main.panel.getWindow().getDecorView(),text));
         main.closePanel();
     }
 }

@@ -333,25 +333,34 @@ public final class FullMain extends Main {
     void networkDiagnostics(){
         LinearLayout l=sheet("网络诊断");
         l.addView(label("分别检测 Wi-Fi、DNS、IPv4/IPv6、TCP、TLS 和 HTTP。查询参数会隐藏，路径仍可能含私密信息，分享前请检查。仅连接经过公网校验的地址，保留证书验证。",13,muted));
-        EditText address=entry("HTTPS JSON 地址");
+        EditText address=entry("HTTPS 页面或 JSON 仓库地址");
         address.setText("https://cdn.jsdelivr.net/gh/tickmao/Novel@master/sources/legado/full.json");
         l.addView(address);
-        l.addView(button("开始诊断",()->{
-            String raw=address.getText().toString().trim();
-            diagnose(raw);
-        }));
+        NetworkDiagnostics.Mode[] modes=NetworkDiagnostics.Mode.values();
+        for(int i=0;i<modes.length;i+=2){
+            LinearLayout row=box(true);l.addView(row);
+            for(int j=i;j<Math.min(i+2,modes.length);j++){
+                NetworkDiagnostics.Mode mode=modes[j];
+                weight(row,button(mode.label,()->diagnose(address.getText().toString().trim(),mode)));
+            }
+        }
+        l.addView(label("IPv4/IPv6 测试会分别检查该协议族的每个合规地址。HTTPS 测试只检查传输，书源仓库测试另外检查 JSON 规则兼容性。",13,muted));
         displaySheet(l);
     }
     void diagnose(String raw){
-            run("分阶段网络诊断",()->WifiDiagnostics.describe(getSystemService(android.net.ConnectivityManager.class))+NetworkDiagnostics.run(raw),report->{
-                LinearLayout result=sheet("网络诊断结果");
-                TextView status=label(report.contains("失败")||report.contains("安全拦截")?"● 失败 · 请查看对应阶段":report.contains("警告")?"● 警告 · 部分项目待确认":"● 正常 · 本次请求完成",15,
-                    report.contains("失败")||report.contains("安全拦截")?0xffb04030:report.contains("警告")?0xff966b20:accent);
+        diagnose(raw,NetworkDiagnostics.Mode.FULL);
+    }
+    void diagnose(String raw,NetworkDiagnostics.Mode mode){
+            run(mode.label,()->WifiDiagnostics.describe(getSystemService(android.net.ConnectivityManager.class))+NetworkDiagnostics.run(raw,mode),report->{
+                LinearLayout result=sheet(mode.label+"结果");
+                int state=NetworkDiagnostics.status(report);
+                TextView status=label(state==2?"● 失败 · 请查看对应阶段":state==1?"● 警告 · 部分项目待确认":"● 正常 · 本次测试完成",15,
+                    state==2?0xffb04030:state==1?0xff966b20:accent);
                 result.addView(status);
                 TextView detail=label(report,14,ink);detail.setTextIsSelectable(true);detail.setGravity(Gravity.TOP);
                 detail.setPadding(dp(8),dp(8),dp(8),dp(8));
                 ScrollView scroll=new ScrollView(this);scroll.addView(detail);result.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-                result.addView(button("重新检测",()->diagnose(raw)));
+                result.addView(button("重新检测",()->diagnose(raw,mode)));
                 result.addView(action("复制诊断报告",()->{
                     android.content.ClipboardManager clipboard=getSystemService(android.content.ClipboardManager.class);
                     if(clipboard!=null){clipboard.setPrimaryClip(ClipData.newPlainText("栖读网络诊断",report));toast("已复制，分享前请检查路径信息");}

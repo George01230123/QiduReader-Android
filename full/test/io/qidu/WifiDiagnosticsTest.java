@@ -3,6 +3,7 @@ package io.qidu;
 
 import android.net.*;
 import java.net.InetAddress;
+import java.util.Arrays;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.*;
@@ -58,5 +59,71 @@ public class WifiDiagnosticsTest {
             ConnectivityManager.TYPE_WIFI,0,true,true));
         shadowOf(manager).setLinkProperties(manager.getActiveNetwork(),new LinkProperties());
         assertTrue(WifiDiagnostics.describe(manager).contains("Android 8 不提供私人 DNS 状态接口"));
+    }
+    @Test public void reportsConfiguredDualStackRoutesWithoutClaimingGatewayReachability()throws Exception{
+        ConnectivityManager manager=RuntimeEnvironment.getApplication().getSystemService(ConnectivityManager.class);
+        shadowOf(manager).setActiveNetworkInfo(ShadowNetworkInfo.newInstance(NetworkInfo.DetailedState.CONNECTED,
+            ConnectivityManager.TYPE_WIFI,0,true,true));
+        Network network=manager.getActiveNetwork();
+        NetworkCapabilities caps=ShadowNetworkCapabilities.newInstance();
+        shadowOf(caps).addTransportType(NetworkCapabilities.TRANSPORT_WIFI);
+        shadowOf(caps).addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
+        shadowOf(manager).setNetworkCapabilities(network,caps);
+        LinkProperties link=new LinkProperties();link.setInterfaceName("wlan0");link.setMtu(1500);
+        LinkAddress v4=ReflectionHelpers.callConstructor(LinkAddress.class,ReflectionHelpers.ClassParameter.from(String.class,"192.168.1.9/24"));
+        LinkAddress v6=ReflectionHelpers.callConstructor(LinkAddress.class,ReflectionHelpers.ClassParameter.from(String.class,"2001:db8::2/64"));
+        link.setLinkAddresses(Arrays.asList(v4,v6));
+        RouteInfo v4Route=ReflectionHelpers.callConstructor(RouteInfo.class,
+            ReflectionHelpers.ClassParameter.from(IpPrefix.class,new IpPrefix(InetAddress.getByName("0.0.0.0"),0)),
+            ReflectionHelpers.ClassParameter.from(InetAddress.class,InetAddress.getByName("192.168.1.1")),
+            ReflectionHelpers.ClassParameter.from(String.class,"wlan0"));
+        RouteInfo v6Route=ReflectionHelpers.callConstructor(RouteInfo.class,
+            ReflectionHelpers.ClassParameter.from(IpPrefix.class,new IpPrefix(InetAddress.getByName("::"),0)),
+            ReflectionHelpers.ClassParameter.from(InetAddress.class,InetAddress.getByName("fe80::1")),
+            ReflectionHelpers.ClassParameter.from(String.class,"wlan0"));
+        link.addRoute(v4Route);link.addRoute(v6Route);shadowOf(manager).setLinkProperties(network,link);
+        String report=WifiDiagnostics.describe(manager);
+        assertTrue(report,report.contains("接口：wlan0"));assertTrue(report,report.contains("链路 MTU：1500"));
+        assertTrue(report,report.contains("192.168.1.9/24"));assertTrue(report,report.contains("2001:db8"));
+        assertTrue(report,report.contains("IPv4 默认路由：已配置"));assertTrue(report,report.contains("IPv6 默认路由：已配置"));
+        assertTrue(report,report.contains("网关可达性：未主动探测"));assertTrue(report,report.contains("PMTU"));
+        assertTrue(report,report.contains("互联网能力：系统声明支持"));
+        assertTrue(report,report.contains("系统联网验证：未通过或尚未完成"));
+    }
+    @Test public void missingDefaultRouteOrMtuIsReportedAsUnknownConfiguration(){
+        ConnectivityManager manager=RuntimeEnvironment.getApplication().getSystemService(ConnectivityManager.class);
+        shadowOf(manager).setActiveNetworkInfo(ShadowNetworkInfo.newInstance(NetworkInfo.DetailedState.CONNECTED,
+            ConnectivityManager.TYPE_WIFI,0,true,true));
+        shadowOf(manager).setLinkProperties(manager.getActiveNetwork(),new LinkProperties());
+        String report=WifiDiagnostics.describe(manager);
+        assertTrue(report,report.contains("IPv4 默认路由：未公布"));assertTrue(report,report.contains("IPv6 默认路由：未公布"));
+        assertTrue(report,report.contains("链路 MTU：未公布"));
+        assertFalse(report,report.contains("网关可达性：成功"));
+    }
+    @Test public void defaultNetworkCallbacksResumeQueueWithoutBindingToStaleNetwork()throws Exception{
+        DownloadApp app=(DownloadApp)RuntimeEnvironment.getApplication();
+        ConnectivityManager manager=app.getSystemService(ConnectivityManager.class);
+        shadowOf(manager).setActiveNetworkInfo(null);app.initialize();
+        try{
+            assertFalse(app.queue.online());
+            ConnectivityManager.NetworkCallback callback=shadowOf(manager).getNetworkCallbacks().iterator().next();
+            shadowOf(manager).setActiveNetworkInfo(ShadowNetworkInfo.newInstance(NetworkInfo.DetailedState.CONNECTED,
+                ConnectivityManager.TYPE_WIFI,0,true,true));
+            Network wifi=manager.getActiveNetwork();
+            InetAddress first=InetAddress.getByName("8.8.8.8"),recent=InetAddress.getByName("1.1.1.1");
+            AddressHealth.success("example.org",recent);
+            assertEquals(recent,AddressHealth.order("example.org",Arrays.asList(first,recent)).get(0));
+            callback.onAvailable(wifi);assertTrue(app.queue.online());
+            assertEquals(first,AddressHealth.order("example.org",Arrays.asList(first,recent)).get(0));
+            AddressHealth.success("example.org",recent);callback.onLinkPropertiesChanged(wifi,new LinkProperties());
+            assertEquals(first,AddressHealth.order("example.org",Arrays.asList(first,recent)).get(0));
+            AddressHealth.success("example.org",recent);
+            shadowOf(manager).setActiveNetworkInfo(null);callback.onLost(wifi);assertFalse(app.queue.online());
+            assertEquals(first,AddressHealth.order("example.org",Arrays.asList(first,recent)).get(0));
+            shadowOf(manager).setActiveNetworkInfo(ShadowNetworkInfo.newInstance(NetworkInfo.DetailedState.CONNECTED,
+                ConnectivityManager.TYPE_MOBILE,0,true,true));
+            callback.onAvailable(manager.getActiveNetwork());assertTrue(app.queue.online());
+            assertNull(manager.getBoundNetworkForProcess());
+        }finally{AddressHealth.clear();app.onTerminate();}
     }
 }

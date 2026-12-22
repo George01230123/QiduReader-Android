@@ -18,10 +18,10 @@ final class PublicDnsDiagnostics {
         try{
             if(hostname==null||!hostname.matches("[a-zA-Z0-9.-]+"))throw new Source.Invalid("诊断域名无效");
             String host=Source.url("https://"+hostname+"/",null).host();
-            InetAddress endpoint=InetAddress.getByAddress(new byte[]{8,8,8,8});
+            Repository resolver=new Repository(Dns.SYSTEM);
             OkHttpClient client=Source.client.newBuilder().dns(h->{
                 if(!h.equals("dns.google"))throw new UnknownHostException("公共 DNS 目标改变");
-                return Repository.filter(Collections.singletonList(endpoint),null);
+                return resolver.lookup(h);
             }).connectionPool(new ConnectionPool(0,1,TimeUnit.SECONDS))
                 .retryOnConnectionFailure(false).followRedirects(false).followSslRedirects(false)
                 .connectTimeout(3,TimeUnit.SECONDS).readTimeout(3,TimeUnit.SECONDS).callTimeout(5,TimeUnit.SECONDS).build();

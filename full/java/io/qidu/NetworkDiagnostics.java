@@ -12,16 +12,42 @@ import okhttp3.*;
 /** Bounded public-IP-only diagnostics. SNI and hostname verification remain enabled. */
 final class NetworkDiagnostics {
     static final int MAX_PER_FAMILY=4, TCP_TIMEOUT_MS=3000, TLS_TIMEOUT_MS=3500;
+    enum Mode {
+        DNS("DNS 测试"),IPV4("IPv4 测试"),IPV6("IPv6 测试"),TCP("TCP 测试"),TLS("TLS 测试"),
+        HTTPS("HTTPS 测试"),REPOSITORY("书源仓库测试"),FULL("完整网络诊断");
+        final String label;Mode(String label){this.label=label;}
+    }
+    interface Probe {
+        void tcp(StringBuilder out,InetAddress address,Family family);
+        void tls(StringBuilder out,String host,InetAddress address,Family family);
+        void https(StringBuilder out,HttpUrl url,InetAddress address,Family family,boolean repository);
+    }
+    private static final Probe PROBE=new Probe(){
+        public void tcp(StringBuilder out,InetAddress address,Family family){NetworkDiagnostics.tcp(out,address,family);}
+        public void tls(StringBuilder out,String host,InetAddress address,Family family){NetworkDiagnostics.tls(out,host,address,family);}
+        public void https(StringBuilder out,HttpUrl url,InetAddress address,Family family,boolean repository){NetworkDiagnostics.https(out,url,address,family,repository);}
+    };
     private NetworkDiagnostics(){}
+    static int status(String report){
+        for(String line:report.split("\\r?\\n")){
+            if(line.contains("失败：")||line.contains("失败阶段")||line.startsWith("安全拦截：")
+                ||line.matches("IPv[46](?:-mapped IPv6)? .* 安全拦截.*")||line.startsWith("HTTP "))return 2;
+        }
+        return report.contains("警告")||report.contains("没有可测试")?1:0;
+    }
     static String run(String raw)throws IOException{return run(raw,Dns.SYSTEM);}
-    static String run(String raw,Dns resolver)throws IOException{
+    static String run(String raw,Mode mode)throws IOException{return run(raw,Dns.SYSTEM,mode,PROBE);}
+    static String run(String raw,Dns resolver)throws IOException{return run(raw,resolver,Mode.FULL,PROBE);}
+    static String run(String raw,Dns resolver,Mode mode,Probe probe)throws IOException{
         long started=System.nanoTime();
-        String result=inspect(raw,resolver);
+        String result=inspect(raw,resolver,mode,probe);
         return result+"请求总耗时 "+TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-started)+" ms\n";
     }
-    private static String inspect(String raw,Dns resolver)throws IOException{
+    private static String inspect(String raw,Dns resolver,Mode mode,Probe probe)throws IOException{
+        long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(90);
         StringBuilder out=new StringBuilder();
-        out.append("请求 URL ").append(NetworkTransport.redacted(raw)).append("\n直连 · 系统 DNS · 仅允许经过校验的公网 HTTPS\n");
+        out.append("测试项目 ").append(mode.label).append("\n请求 URL ").append(NetworkTransport.redacted(raw)).append("\n直连 · 系统 DNS · 仅允许经过校验的公网 HTTPS\n");
+        out.append("独立诊断：每个地址只测试一次，自动重试 0 次；不修改业务地址健康状态。\n");
         HttpUrl url=Repository.address(raw);
         Repository checkedDns=new Repository(resolver);
         List<InetAddress> safe;
@@ -33,20 +59,30 @@ final class NetworkDiagnostics {
                 return out.toString();
             }
             out.append(checkedDns.diagnosticTrace());
+            if(mode==Mode.DNS)return out.toString();
             EnumMap<Family,List<InetAddress>> grouped=new EnumMap<>(Family.class);
             grouped.put(Family.IPV4,new ArrayList<>());grouped.put(Family.IPV6,new ArrayList<>());
             for(InetAddress ip:safe)grouped.get(ip.getAddress().length==4?Family.IPV4:Family.IPV6).add(ip);
             if(grouped.get(Family.IPV4).isEmpty())out.append("IPv4 DNS 没有可测试的公网地址\n");
             if(grouped.get(Family.IPV6).isEmpty())out.append("IPv6 DNS 没有可测试的公网地址\n");
             for(Family family:Family.values()){
+                if(mode==Mode.IPV4&&family!=Family.IPV4||mode==Mode.IPV6&&family!=Family.IPV6)continue;
                 List<InetAddress> ips=grouped.get(family);
                 if(ips.isEmpty())continue;
                 int count=Math.min(MAX_PER_FAMILY,ips.size());
-                for(int i=0;i<count;i++){NetworkTransport.checkCancelled();tcp(out,ips.get(i),family);}
+                for(int i=0;i<count;i++){
+                    NetworkTransport.checkCancelled();
+                    if(System.nanoTime()>=deadline){out.append("警告 诊断已达到总时限，剩余地址未测试\n");return out.toString();}
+                    InetAddress address=ips.get(i);
+                    out.append("测试实际 IP ").append(address.getHostAddress()).append(" · ").append(family.label).append(" · ").append(i+1).append('/').append(count).append('\n');
+                    boolean all=mode==Mode.FULL||mode==Mode.IPV4||mode==Mode.IPV6;
+                    if(all||mode==Mode.TCP)probe.tcp(out,address,family);
+                    NetworkTransport.checkCancelled();
+                    if(all||mode==Mode.TLS)probe.tls(out,url.host(),address,family);
+                    NetworkTransport.checkCancelled();
+                    if(all||mode==Mode.HTTPS||mode==Mode.REPOSITORY)probe.https(out,url,address,family,mode==Mode.REPOSITORY);
+                }
                 if(ips.size()>count)out.append(family.label).append(" 其余 ").append(ips.size()-count).append(" 个地址未逐个测试\n");
-                NetworkTransport.checkCancelled();tls(out,url.host(),ips.get(0),family);
-                NetworkTransport.checkCancelled();
-                https(out,url,ips.get(0),family);
             }
         return out.toString();
     }
@@ -57,35 +93,43 @@ final class NetworkDiagnostics {
     static void tcp(StringBuilder out,InetAddress address,Family family){
         long start=System.nanoTime();
         try(Socket socket=new Socket()){
+            if(!Source.allowed(address))throw new Repository.Blocked();
             socket.connect(new InetSocketAddress(address,443),TCP_TIMEOUT_MS);
             out.append(family.label).append(" TCP ").append(address.getHostAddress()).append(" 成功 ")
                 .append(TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-start)).append(" ms\n");
         }catch(IOException e){out.append(family.label).append(" TCP ").append(address.getHostAddress()).append(" 失败：")
-            .append(Repository.explain(e)).append('\n');}
+            .append(Repository.explain(e)).append(" 耗时 ").append(TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-start)).append(" ms\n");}
     }
     static void tls(StringBuilder out,String host,InetAddress address,Family family){
         long start=System.nanoTime();
+        String stage="TCP 连接";
         try(Socket socket=new Socket()){
+            if(!Source.allowed(address))throw new Repository.Blocked();
             socket.connect(new InetSocketAddress(address,443),TCP_TIMEOUT_MS);
             socket.setSoTimeout(TLS_TIMEOUT_MS);
+            stage="TLS 握手";
             SSLSocket tls=(SSLSocket)((SSLSocketFactory)SSLSocketFactory.getDefault()).createSocket(socket,host,443,true);
             try{
                 SSLParameters parameters=tls.getSSLParameters();
                 parameters.setEndpointIdentificationAlgorithm("HTTPS");
                 parameters.setServerNames(Collections.singletonList(new SNIHostName(host)));
                 tls.setSSLParameters(parameters);tls.setSoTimeout(TLS_TIMEOUT_MS);tls.startHandshake();
-                out.append(family.label).append(" TLS ").append(tls.getSession().getProtocol()).append(" ")
+                out.append(family.label).append(" TLS ").append(address.getHostAddress()).append(' ').append(tls.getSession().getProtocol()).append(" ")
                     .append(tls.getSession().getCipherSuite()).append(" 成功 ")
                     .append(TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-start)).append(" ms\n");
             }finally{tls.close();}
-        }catch(IOException|RuntimeException e){out.append(family.label).append(" TLS 失败：")
-            .append(Repository.explain(e)).append('\n');}
+        }catch(IOException|RuntimeException e){out.append(family.label).append(" TLS ").append(address.getHostAddress()).append(" 失败：")
+            .append("失败阶段 ").append(stage).append(' ').append(Repository.explain(e)).append(" 耗时 ").append(TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-start)).append(" ms\n");}
     }
     static String parseJson(String body)throws Exception{
         RuleStream.Result parsed=RuleStream.read(new ByteArrayInputStream(body.getBytes(StandardCharsets.UTF_8)));
         return parsed.total+" 条，兼容 "+parsed.good.size()+" 条";
     }
     static void https(StringBuilder out,HttpUrl url,InetAddress address,Family family){
+        https(out,url,address,family,false);
+    }
+    static void https(StringBuilder out,HttpUrl url,InetAddress address,Family family,boolean repository){
+        if(!Source.allowed(address)){out.append("安全拦截：非公网目标\n");return;}
         Repository trace=new Repository(host->Collections.singletonList(address));
         OkHttpClient client=Source.client.newBuilder()
             .dns(host->{if(host.equals(url.host()))return Collections.singletonList(address);throw new UnknownHostException("诊断目标改变");})
@@ -97,15 +141,20 @@ final class NetworkDiagnostics {
         Call call=client.newCall(request);Source.CallGroup group=Source.currentGroup();if(group!=null)group.add(call);
         long started=System.nanoTime();
         try(Response response=call.execute()){
-            out.append(family.label).append(" HTTPS HTTP ").append(response.code()).append('\n');
+            out.append(family.label).append(" HTTPS HTTP ").append(response.code()).append(" 实际 IP ").append(address.getHostAddress()).append('\n');
             if(response.isRedirect()){out.append("警告 HTTP 重定向：请使用最终同域 HTTPS 地址重测\n");return;}
             if(!response.isSuccessful()||response.body()==null){out.append(Source.httpError(response.code())).append('\n');return;}
             try{
-                String body=NetworkTransport.text(response,RuleStream.MAX_BYTES);
-                String type=response.header("Content-Type","").toLowerCase(Locale.ROOT);
-                if(type.contains("json")||url.encodedPath().endsWith(".json"))
-                    out.append(family.label).append(" JSON 下载和解析成功：").append(parseJson(body)).append('\n');
-                else out.append(family.label).append(" 页面下载成功；HTML/正文已收到，书源规则需单独检测\n");
+                if(repository){
+                    RuleStream.Result parsed=RuleStream.read(response.body().byteStream());
+                    out.append(family.label).append(" JSON 书源仓库下载和解析成功：").append(parsed.total).append(" 条，兼容 ").append(parsed.good.size()).append(" 条\n");
+                }else{
+                    int received=0;byte[] bytes=new byte[4096];
+                    try(InputStream input=response.body().byteStream()){
+                        for(int count;received<65536&&(count=input.read(bytes,0,Math.min(bytes.length,65536-received)))!=-1;)received+=count;
+                    }
+                    out.append(family.label).append(" HTTPS 传输成功；已接收 ").append(received).append(" 字节（最多检查 64 KiB）。本项不检查书源规则，仓库兼容性请使用书源仓库测试\n");
+                }
             }catch(IOException e){
                 out.append(family.label).append(" 失败阶段 ").append(trace.failureStage()).append("：").append(Repository.explain(e)).append('\n');
             }catch(Exception e){out.append(family.label).append(" 内容解析失败：JSON 格式错误\n");}
