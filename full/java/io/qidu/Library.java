@@ -207,7 +207,8 @@ final class Library implements AutoCloseable {
                 if(existing.contains(source.id)&&!sourceRaw(source.id).equals(source.raw))sourceDb.delete("source_stats","source_id=?",new String[]{source.id});
                 ContentValues row=new ContentValues();row.put("id",source.id);row.put("name",source.name);row.put("host",source.host);
                 row.put("group_name",source.group);row.put("raw",source.raw);row.put("enabled",enabled?1:0);row.put("updated",now);
-                sourceDb.insertWithOnConflict("sources",null,row,SQLiteDatabase.CONFLICT_REPLACE);
+                if(sourceDb.insertWithOnConflict("sources",null,row,SQLiteDatabase.CONFLICT_REPLACE)==-1)
+                    throw new Source.Invalid("书源保存失败，已回滚本次更新，原有数据保留");
             }
             sourceDb.setTransactionSuccessful();
         }finally{sourceDb.endTransaction();}

@@ -56,7 +56,7 @@ final class CatalogReview {
                         accept(false);
                     }
                 };
-            }catch(Exception error){return (Runnable)()->blocked(Repository.explain(error));}
+            }catch(Exception error){return (Runnable)()->blocked(error);}
         },Runnable::run);
     }
     private static TocAudit recheck(TocAudit previous,JSONArray rows)throws Exception{
@@ -67,10 +67,13 @@ final class CatalogReview {
         for(String text:previous.issues)if(!text.contains("未识别到编号")&&!result.issues.contains(text))result.issue(previous.grade,text);
         return result;
     }
-    void blocked(String reason){
-        LinearLayout l=ui.sheet("目录检测 · D 级");
+    void blocked(Exception error){
+        LinearLayout l=ui.sheet("目录暂时无法检测");
         l.addView(ui.label(old.title+" · "+old.host,16,ui.ink));
-        l.addView(ui.label(reason+"\n无法确认可用目录，未修改已有缓存或下载任务。",15,ui.ink));
+        l.addView(ui.label(Repository.explain(error)+"\n本次未取得完整目录，无法评定目录质量。已有缓存仍可阅读，下载任务保留。",15,ui.ink));
+        if(!Repository.details(error).isEmpty())l.addView(ui.action("本次请求诊断",()->new android.app.AlertDialog.Builder(ui)
+            .setTitle("请求诊断 · 查询参数已隐藏").setMessage(Repository.details(error)).setPositiveButton("关闭",null).show()));
+        l.addView(ui.action("分阶段网络诊断",()->ui.diagnose(old.url)));
         l.addView(ui.button("重新获取目录",()->fetch(true)));
         l.addView(ui.action("返回原目录",()->ui.catalog(old)));
         l.addView(ui.action("取消本次下载",ui::closePanel));ui.displaySheet(l);

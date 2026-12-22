@@ -15,8 +15,13 @@ final class NetworkDiagnostics {
     private NetworkDiagnostics(){}
     static String run(String raw)throws IOException{return run(raw,Dns.SYSTEM);}
     static String run(String raw,Dns resolver)throws IOException{
+        long started=System.nanoTime();
+        String result=inspect(raw,resolver);
+        return result+"请求总耗时 "+TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-started)+" ms\n";
+    }
+    private static String inspect(String raw,Dns resolver)throws IOException{
         StringBuilder out=new StringBuilder();
-        out.append("原始 URL ").append(raw).append("\n直连 · 系统 DNS · 仅允许经过校验的公网 HTTPS\n");
+        out.append("请求 URL ").append(NetworkTransport.redacted(raw)).append("\n直连 · 系统 DNS · 仅允许经过校验的公网 HTTPS\n");
         HttpUrl url=Repository.address(raw);
         Repository checkedDns=new Repository(resolver);
         List<InetAddress> safe;
@@ -24,7 +29,7 @@ final class NetworkDiagnostics {
             catch(UnknownHostException e){
                 out.append(checkedDns.diagnosticTrace());
                 out.append("DNS 失败：").append(Repository.explain(e)).append(" [")
-                    .append(e.getClass().getSimpleName()).append(": ").append(e.getMessage()).append("]\n");
+                    .append(e.getClass().getSimpleName()).append("]\n");
                 return out.toString();
             }
             out.append(checkedDns.diagnosticTrace());
@@ -37,9 +42,10 @@ final class NetworkDiagnostics {
                 List<InetAddress> ips=grouped.get(family);
                 if(ips.isEmpty())continue;
                 int count=Math.min(MAX_PER_FAMILY,ips.size());
-                for(int i=0;i<count;i++)tcp(out,ips.get(i),family);
+                for(int i=0;i<count;i++){NetworkTransport.checkCancelled();tcp(out,ips.get(i),family);}
                 if(ips.size()>count)out.append(family.label).append(" 其余 ").append(ips.size()-count).append(" 个地址未逐个测试\n");
-                tls(out,url.host(),ips.get(0),family);
+                NetworkTransport.checkCancelled();tls(out,url.host(),ips.get(0),family);
+                NetworkTransport.checkCancelled();
                 https(out,url,ips.get(0),family);
             }
         return out.toString();
@@ -80,24 +86,31 @@ final class NetworkDiagnostics {
         return parsed.total+" 条，兼容 "+parsed.good.size()+" 条";
     }
     static void https(StringBuilder out,HttpUrl url,InetAddress address,Family family){
+        Repository trace=new Repository(host->Collections.singletonList(address));
         OkHttpClient client=Source.client.newBuilder()
-            .dns(host->{if(host.equals(url.host()))return Collections.singletonList(address);return Dns.SYSTEM.lookup(host);})
+            .dns(host->{if(host.equals(url.host()))return Collections.singletonList(address);throw new UnknownHostException("诊断目标改变");})
             .connectionPool(new ConnectionPool(0,1,TimeUnit.SECONDS))
-            .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
+            .eventListener(trace).followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
             .connectTimeout(TCP_TIMEOUT_MS,TimeUnit.MILLISECONDS).readTimeout(6,TimeUnit.SECONDS)
             .callTimeout(9,TimeUnit.SECONDS).build();
         Request request=new Request.Builder().url(url).header("User-Agent","QiduReader/0.4 network-diagnostic").build();
         Call call=client.newCall(request);Source.CallGroup group=Source.currentGroup();if(group!=null)group.add(call);
+        long started=System.nanoTime();
         try(Response response=call.execute()){
             out.append(family.label).append(" HTTPS HTTP ").append(response.code()).append('\n');
-            if(!response.isSuccessful()||response.body()==null)return;
+            if(response.isRedirect()){out.append("警告 HTTP 重定向：请使用最终同域 HTTPS 地址重测\n");return;}
+            if(!response.isSuccessful()||response.body()==null){out.append(Source.httpError(response.code())).append('\n');return;}
             try{
-                String json=Source.read(response.body().byteStream(),RuleStream.MAX_BYTES);
-                out.append(family.label).append(" JSON 下载和解析成功：").append(parseJson(json)).append('\n');
-            }catch(Exception e){out.append(family.label).append(" JSON 下载已完成，解析失败：")
-                .append(e instanceof Source.Invalid?e.getMessage():"JSON 格式错误").append('\n');}
+                String body=NetworkTransport.text(response,RuleStream.MAX_BYTES);
+                String type=response.header("Content-Type","").toLowerCase(Locale.ROOT);
+                if(type.contains("json")||url.encodedPath().endsWith(".json"))
+                    out.append(family.label).append(" JSON 下载和解析成功：").append(parseJson(body)).append('\n');
+                else out.append(family.label).append(" 页面下载成功；HTML/正文已收到，书源规则需单独检测\n");
+            }catch(IOException e){
+                out.append(family.label).append(" 失败阶段 ").append(trace.failureStage()).append("：").append(Repository.explain(e)).append('\n');
+            }catch(Exception e){out.append(family.label).append(" 内容解析失败：JSON 格式错误\n");}
         }catch(IOException|RuntimeException e){
-            out.append(family.label).append(" HTTPS 失败：").append(Repository.explain(e)).append('\n');
-        }finally{if(group!=null)group.remove(call);client.connectionPool().evictAll();}
+            out.append(family.label).append(" HTTPS 失败阶段 ").append(trace.failureStage()).append("：").append(Repository.explain(e)).append('\n');
+        }finally{out.append(family.label).append(" HTTPS 耗时 ").append(TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-started)).append(" ms\n");if(group!=null)group.remove(call);client.connectionPool().evictAll();}
     }
 }

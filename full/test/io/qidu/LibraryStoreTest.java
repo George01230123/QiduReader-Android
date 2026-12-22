@@ -348,6 +348,28 @@ public class LibraryStoreTest {
         return new Library.Catalog("队列测试书", "https://sample.qidu.invalid/book", rows, Library.sourceId("sample.qidu.invalid", "队列测试源"));
     }
 
+    @Test public void failedRepositoryUpdatePreservesSourcesProgressCacheAndTasks()throws Exception{
+        Library library=openLibrary();Source source=new Source(new JSONObject(Demo.json));library.saveSource(source,true);
+        Library.Catalog catalog=testCatalog(2);library.storeComplete(catalog);library.enqueueDownloads(catalog,List.of(1));
+        File cached=new File(library.root,catalog.ids.get(0));assertTrue(cached.mkdirs());assertTrue(new File(cached,"index").createNewFile());
+        library.db.edit().putString("last:"+catalog.id,catalog.ids.get(0)).commit();
+        String original=library.sourceRaw(source.id);
+        Repository repo=new Repository(h->List.of(java.net.InetAddress.getByName("198.18.0.10")));
+        assertThrows(Repository.Failure.class,()->repo.load("https://example.org/source.json"));
+        assertEquals(original,library.sourceRaw(source.id));assertTrue(library.sourceEntry(source.id).enabled);
+        assertEquals(catalog.ids.get(0),library.str("last:"+catalog.id));assertEquals(1,library.downloadTasks().size());
+        library.removeSource(source.id);
+        assertEquals(catalog.ids.get(0),library.prepare(catalog,0));assertTrue(library.cached(catalog.ids.get(0)));
+        assertEquals(1,library.downloadTasks().size());
+    }
+    @Test public void ignoredSqliteWriteCannotCommitPartialSourceUpdate()throws Exception{
+        Library library=openLibrary();Source original=new Source(new JSONObject(Demo.json));library.saveSource(original,true);
+        library.sourceDb.execSQL("CREATE TRIGGER reject_source BEFORE INSERT ON sources BEGIN SELECT RAISE(IGNORE); END");
+        Source changed=new Source(new JSONObject(Demo.json).put("bookSourceGroup","new"));
+        assertThrows(Source.Invalid.class,()->library.saveSource(changed,true));
+        assertEquals(original.raw,library.sourceRaw(original.id));
+    }
+
     @Test public void versionOneDatabaseUpgradePreservesSourcesAndCreatesStatisticsTable() throws Exception {
         Source source = new Source(new JSONObject(Demo.json));
         SQLiteDatabase old = SQLiteDatabase.openOrCreateDatabase(context.getDatabasePath("source_registry.db"), null);

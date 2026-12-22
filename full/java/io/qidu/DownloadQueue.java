@@ -27,7 +27,7 @@ final class DownloadQueue implements AutoCloseable {
 
     private static final class Job {
         final DownloadTask task;
-        final Source.CallGroup calls=new Source.CallGroup();
+        final Source.CallGroup calls=new Source.CallGroup(true);
         boolean interrupted,discard,paused;
         Job(DownloadTask task){this.task=task;}
         void interrupt(){interrupted=true;calls.cancel();}

@@ -193,9 +193,9 @@ public final class FullMain extends Main {
         if(isDestroyed()||isFinishing())return;
         AlertDialog.Builder alert=new AlertDialog.Builder(this).setTitle("未能完成").setMessage(message)
             .setPositiveButton("知道了",null);
-        if(e instanceof Repository.Failure)alert.setNeutralButton("诊断详情",(d,i)->
-            new AlertDialog.Builder(this).setTitle("本次请求 · 链接可能含私密参数，请勿直接分享")
-                .setMessage(((Repository.Failure)e).details).setPositiveButton("关闭",null).show());
+        if(!Repository.details(e).isEmpty())alert.setNeutralButton("诊断详情",(d,i)->
+            new AlertDialog.Builder(this).setTitle("本次请求 · 查询参数已隐藏")
+                .setMessage(Repository.details(e)).setPositiveButton("关闭",null).show());
         alert.show();
     }
     <T>void run(String title,Job<T> work,Done<T> done){
@@ -271,6 +271,7 @@ public final class FullMain extends Main {
                     LinearLayout top=box(true);item.addView(top);
                     Switch toggle=new Switch(FullMain.this);toggle.setId(1);toggle.setTextColor(ink);toggle.setMinHeight(dp(48));weight(top,toggle);
                     top.addView(action("移除",()->{}));
+                    top.addView(action("检测网络",()->{}));
                     item.addView(label("",12,muted));
                     item.addView(label("",12,muted));
                 }
@@ -284,6 +285,7 @@ public final class FullMain extends Main {
                 item.setTag(entry.id);
                 ((TextView)item.getChildAt(1)).setText((entry.group.isEmpty()?"未分组":entry.group)+" · "+entry.host);
                 Library.SourceStats stats=statsBySource.get(entry.id);
+                ((TextView)top.getChildAt(2)).setOnClickListener(v->diagnose("https://"+entry.host+"/"));
                 ((TextView)item.getChildAt(2)).setText(stats==null?"暂无网页请求记录":stats.summary());
                 return item;
             }
@@ -330,21 +332,42 @@ public final class FullMain extends Main {
     Repository repository(){return new Repository(okhttp3.Dns.SYSTEM,getSystemService(android.net.ConnectivityManager.class));}
     void networkDiagnostics(){
         LinearLayout l=sheet("网络诊断");
-        l.addView(label("分别检测 DNS、各 IPv4/IPv6 地址的 TCP、TLS、HTTPS 状态和 JSON 解析。仅连接经过公网校验的地址，不关闭证书或主机名验证。诊断报告包含完整 URL，可能含私密参数，请勿直接分享。",13,muted));
+        l.addView(label("分别检测 Wi-Fi、DNS、IPv4/IPv6、TCP、TLS 和 HTTP。查询参数会隐藏，路径仍可能含私密信息，分享前请检查。仅连接经过公网校验的地址，保留证书验证。",13,muted));
         EditText address=entry("HTTPS JSON 地址");
         address.setText("https://cdn.jsdelivr.net/gh/tickmao/Novel@master/sources/legado/full.json");
         l.addView(address);
         l.addView(button("开始诊断",()->{
             String raw=address.getText().toString().trim();
-            run("分阶段网络诊断",()->NetworkDiagnostics.run(raw),report->{
+            diagnose(raw);
+        }));
+        displaySheet(l);
+    }
+    void diagnose(String raw){
+            run("分阶段网络诊断",()->WifiDiagnostics.describe(getSystemService(android.net.ConnectivityManager.class))+NetworkDiagnostics.run(raw),report->{
                 LinearLayout result=sheet("网络诊断结果");
+                TextView status=label(report.contains("失败")||report.contains("安全拦截")?"● 失败 · 请查看对应阶段":report.contains("警告")?"● 警告 · 部分项目待确认":"● 正常 · 本次请求完成",15,
+                    report.contains("失败")||report.contains("安全拦截")?0xffb04030:report.contains("警告")?0xff966b20:accent);
+                result.addView(status);
                 TextView detail=label(report,14,ink);detail.setTextIsSelectable(true);detail.setGravity(Gravity.TOP);
                 detail.setPadding(dp(8),dp(8),dp(8),dp(8));
                 ScrollView scroll=new ScrollView(this);scroll.addView(detail);result.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+                result.addView(button("重新检测",()->diagnose(raw)));
+                result.addView(action("复制诊断报告",()->{
+                    android.content.ClipboardManager clipboard=getSystemService(android.content.ClipboardManager.class);
+                    if(clipboard!=null){clipboard.setPrimaryClip(ClipData.newPlainText("栖读网络诊断",report));toast("已复制，分享前请检查路径信息");}
+                }));
+                result.addView(action("公共 DNS 对照（仅诊断）",()->new AlertDialog.Builder(this)
+                    .setTitle("向 Google 公共 DNS 查询此域名？")
+                    .setMessage("仅发送目标域名，不发送路径或参数。对照结果不会替换系统 DNS，也不会用于访问书源。")
+                    .setNegativeButton("取消",null).setPositiveButton("查询",(d,i)->run("公共 DNS 对照",()->PublicDnsDiagnostics.run(Repository.address(raw).host()),comparison->{
+                        new AlertDialog.Builder(this).setTitle("公共 DNS 对照结果").setMessage(report+"\n"+comparison)
+                            .setPositiveButton("关闭",null).setNeutralButton("复制报告",(a,b)->{
+                                android.content.ClipboardManager clipboard=getSystemService(android.content.ClipboardManager.class);
+                                if(clipboard!=null)clipboard.setPrimaryClip(ClipData.newPlainText("栖读 DNS 对照",report+"\n"+comparison));
+                            }).show();
+                    })).show()));
                 result.addView(action("关闭",this::closePanel));showSheet(result,-1);
             });
-        }));
-        displaySheet(l);
     }
     void repositories(){
         LinearLayout l=sheet("书源仓库");

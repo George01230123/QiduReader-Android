@@ -21,10 +21,15 @@ final class Source {
     interface RequestObserver { void completed(long latencyMs,boolean success); }
     private static final InheritableThreadLocal<CallGroup> CALL_GROUP=new InheritableThreadLocal<>();
     static final class CallGroup {
+        private final boolean externalRetries;
+        CallGroup(){this(false);}
+        CallGroup(boolean externalRetries){this.externalRetries=externalRetries;}
+        boolean handlesRetries(){return externalRetries;}
         private final Set<Call> calls=ConcurrentHashMap.newKeySet();
         private final AtomicBoolean cancelled=new AtomicBoolean();
         void add(Call call){if(cancelled.get()){call.cancel();return;}calls.add(call);if(cancelled.get()&&calls.remove(call))call.cancel();}
         void remove(Call call){calls.remove(call);}
+        boolean isCancelled(){return cancelled.get();}
         void cancel(){if(cancelled.compareAndSet(false,true)){for(Call call:calls)call.cancel();calls.clear();}}
     }
     static void enterCallGroup(CallGroup group){CALL_GROUP.set(group);}
@@ -89,10 +94,12 @@ final class Source {
         return globalException||x!=0&&x<224&&!(x==100&&y>=64&&y<128)&&!(x==198&&(y==18||y==19))
             &&!(x==192&&(y==0&&(b[2]==0||b[2]==2)||y==88&&(b[2]&255)==99))&&!(x==198&&y==51&&(b[2]&255)==100)&&!(x==203&&y==0&&(b[2]&255)==113);
     }
+    private static final Dns checkedSystemDns=host->Repository.filter(Dns.SYSTEM.lookup(host),null);
     static final OkHttpClient client=new OkHttpClient.Builder()
-        .proxy(Proxy.NO_PROXY).dns(host->Repository.filter(Dns.SYSTEM.lookup(host),null)).protocols(Collections.singletonList(Protocol.HTTP_1_1))
+        .cookieJar(new SessionCookies())
+        .proxy(Proxy.NO_PROXY).dns(checkedSystemDns).protocols(Collections.singletonList(Protocol.HTTP_1_1))
         .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(true)
-        .callTimeout(14,TimeUnit.SECONDS).connectTimeout(6,TimeUnit.SECONDS).build();
+        .callTimeout(14,TimeUnit.SECONDS).connectTimeout(6,TimeUnit.SECONDS).readTimeout(10,TimeUnit.SECONDS).build();
 
     static String httpError(int code){
         if(code==403)return "HTTP 403：服务器拒绝访问。";
@@ -117,17 +124,17 @@ final class Source {
         return download(client,u,max);
     }
     static String download(OkHttpClient http,HttpUrl u,int max)throws IOException{
-        Request request=new Request.Builder().url(u).header("User-Agent","QiduReader/0.4").build();
-        Call call=http.newCall(request);CallGroup group=CALL_GROUP.get();if(group!=null)group.add(call);
-        try(Response r=call.execute()){
-            if(!r.isSuccessful()||r.body()==null)throw new Invalid(httpError(r.code())+"不跟随重定向");
-            return read(r.body().byteStream(),max);
-        }finally{if(group!=null)group.remove(call);}
+        Repository trace=new Repository(http.dns()==checkedSystemDns?Dns.SYSTEM:http.dns());
+        trace.note("请求 URL "+NetworkTransport.redacted(u.toString()));
+        try{return NetworkTransport.get(http,u,trace,r->NetworkTransport.text(r,max));}
+        catch(IOException e){e.addSuppressed(new Repository.Failure(Repository.explain(e),trace.diagnosticTrace(),null));throw e;}
+        catch(Exception e){throw new IOException("页面读取失败",e);}
     }
     static final class Rule {
         final String css,extract;
         Rule(String rule,String suffix)throws Invalid{
             String s=rule.trim().replaceFirst("(?i)^@css:","");
+            if(s.startsWith("$")){JsonRules.validate(s);css=s;extract=suffix;return;}
             String operationValue=suffix;
             if(s.startsWith("class."))s="."+s.substring(6);
             else if(s.startsWith("id."))s="#"+s.substring(3);
@@ -153,6 +160,7 @@ final class Source {
             catch(IllegalArgumentException e){throw new Invalid("CSS 选择器无效");}
         }
         Elements all(Element root){
+            if(css.startsWith("$"))return JsonRules.all(root,css);
             if(css.isEmpty())return new Elements(root);
             Elements matches=new Elements();
             try{
@@ -172,6 +180,7 @@ final class Source {
             return true;
         }
         String value(Element row,boolean href){
+            if(css.startsWith("$"))return JsonRules.value(row,css);
             Element v=row;
             if(!css.isEmpty()){
                 try{if(!row.is(css))v=row.selectFirst(css);}
@@ -239,6 +248,8 @@ final class Source {
         String html;
         try{html=fetch(u,(catalog?2:1)*1024*1024);observeRequest(started,true);}
         catch(IOException e){if(!Thread.currentThread().isInterrupted()&&!("Canceled".equalsIgnoreCase(e.getMessage())))observeRequest(started,false);throw e;}
+        String trimmed=html.trim();
+        if(trimmed.startsWith("{")||trimmed.startsWith("["))return JsonRules.document(trimmed);
         if(html.chars().filter(c->c=='<').limit(50001).count()>50000)throw new Invalid("页面过于复杂");
         Document doc=Jsoup.parse(html,u.toString());
         doc.select("script,style,iframe,form,aside,advertisement,noscript,base").remove();
@@ -437,6 +448,12 @@ final class Source {
         throw new Invalid("正文分页循环或超过 16 页");
     }
     private String extract(Document doc)throws Exception{
+        if(body.css.startsWith("$")){
+            String text=body.value(doc,false);
+            if(text.isEmpty())throw new Invalid("章节正文为空：JSONPath 规则未匹配内容");
+            if(text.length()>160000)throw new Invalid("单章正文超过长度限制");
+            return text;
+        }
         Elements matches=body.all(doc);
         StringBuilder out=new StringBuilder();
         Set<Element> selected=new HashSet<>(matches);
