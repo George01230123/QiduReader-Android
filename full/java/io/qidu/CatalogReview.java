@@ -21,7 +21,7 @@ final class CatalogReview {
         current=ui.currentBook!=null&&ui.currentBook.id.equals(old.id)?ui.id:library.str("last:"+old.id);
     }
     private Catalog catalog(JSONArray rows,String source)throws Exception{
-        return new Catalog(old.title,old.url,rows,source,old.id).metadata(old.cover,old.author);
+        return new Catalog(old.title,old.url,rows,source,old.id).metadata(old.cover,old.author).extendedMetadata(old.intro,old.latestChapter);
     }
     void fetch(boolean alwaysShow){
         ui.run("核对完整目录",()->{
@@ -116,7 +116,7 @@ final class CatalogReview {
                     checked++;
                     JSONArray merged=TocRepair.merge(base,other);
                     if(merged.length()==base.ids.size()&&checked<=3){
-                        Catalog updated=new Catalog(other.title,other.url,source.completeRows(other.url),source.id,other.id).metadata(other.cover,other.author);
+                        Catalog updated=new Catalog(other.title,other.url,source.completeRows(other.url),source.id,other.id).metadata(other.cover,other.author).extendedMetadata(other.intro,other.latestChapter);
                         merged=TocRepair.merge(base,updated);
                     }
                     if(merged.length()>base.ids.size()){

@@ -132,24 +132,43 @@ final class Source {
     }
     static final class Rule {
         final String css,extract,replaceLiteral;
+        final List<Selection> selections;
+        private static final Pattern LEGACY_SELECTOR=Pattern.compile("(?i)^(class|id|tag)\\.([A-Za-z0-9_-]+)(?:\\.([0-9]{1,4}))?$");
+        private static final class Selection {
+            final String css;final int index;
+            Selection(String css,int index){this.css=css;this.index=index;}
+        }
+        private static List<Selection> selections(String rule){
+            List<Selection> steps=new ArrayList<>();
+            for(String part:rule.split("@",-1)){
+                Matcher match=LEGACY_SELECTOR.matcher(part.trim());if(!match.matches())return null;
+                String kind=match.group(1).toLowerCase(Locale.ROOT);
+                steps.add(new Selection((kind.equals("class")?".":kind.equals("id")?"#":"")+match.group(2),
+                    match.group(3)==null?-1:Integer.parseInt(match.group(3))));
+            }
+            return steps;
+        }
         Rule(String rule,String suffix)throws Invalid{
             String s=rule.trim().replaceFirst("(?i)^@css:","");
-            if(s.startsWith("$")){JsonRules.validate(s);css=s;extract=suffix;replaceLiteral="";return;}
+            if(s.startsWith("$")){JsonRules.validate(s);css=s;extract=suffix;replaceLiteral="";selections=null;return;}
             String operationValue=suffix;
             String literal="";
             int delimiter=s.lastIndexOf('@');
             if(delimiter>=0){
-                String operation=s.substring(delimiter+1).trim().toLowerCase(Locale.ROOT);
-                if(!operation.isEmpty()){
+                String operation=s.substring(delimiter+1).trim();
+                boolean selector=operation.matches("(?i)(?:class|id|tag)\\.[A-Za-z0-9_-]+(?:\\.[0-9]{1,4})?");
+                if(!operation.isEmpty()&&!selector){
                     int remove=operation.indexOf("##");
                     if(remove>=0){literal=operation.substring(remove+2);operation=operation.substring(0,remove);
                         if(literal.isEmpty()||literal.length()>256||literal.matches("(?s).*[\\\\.^$|?*+()\\[\\]{}].*"))throw new Invalid("仅支持安全的固定文字清理规则");}
+                    operation=operation.toLowerCase(Locale.ROOT);
                     if(!operation.matches("text|textnodes|owntext|html|all|href|src"))
                         throw new Invalid("暂不支持此书源取值方式 @"+operation);
                     operationValue=operation;
                     s=s.substring(0,delimiter).trim();
                 }
             }
+            selections=selections(s);
             s=legadoCss(s);
             if(!suffix.isEmpty()&&s.equalsIgnoreCase(suffix))s="";
             if(s.startsWith("@css:"))s=s.substring(5);
@@ -164,6 +183,19 @@ final class Source {
         }
         Elements all(Element root){
             if(css.startsWith("$"))return JsonRules.all(root,css);
+            if(selections!=null){
+                Elements scope=new Elements(root);
+                for(Selection step:selections){
+                    LinkedHashSet<Element> next=new LinkedHashSet<>();
+                    for(Element parent:scope){
+                        Elements found=parent.select(step.css);
+                        if(step.index>=0){if(step.index<found.size())next.add(found.get(step.index));}
+                        else next.addAll(found);
+                    }
+                    scope=new Elements(next);
+                }
+                return scope;
+            }
             if(css.isEmpty())return new Elements(root);
             Elements matches=new Elements();
             try{
@@ -185,7 +217,7 @@ final class Source {
         private static String legadoCss(String raw)throws Invalid{
             String[] parts=raw.trim().split("@",-1);StringBuilder css=new StringBuilder();
             for(String part:parts){
-                java.util.regex.Matcher m=Pattern.compile("(?i)^(class|id|tag)\\.([A-Za-z0-9_-]+)(?:\\.([0-9]{1,4}))?$").matcher(part.trim());
+                Matcher m=LEGACY_SELECTOR.matcher(part.trim());
                 if(m.matches()){
                     if(css.length()>0)css.append(' ');
                     String kind=m.group(1).toLowerCase(Locale.ROOT),name=m.group(2);
@@ -204,7 +236,8 @@ final class Source {
         String value(Element row,boolean href){
             if(css.startsWith("$"))return JsonRules.value(row,css);
             Element v=row;
-            if(!css.isEmpty()){
+            if(selections!=null)v=all(row).first();
+            else if(!css.isEmpty()){
                 try{if(!row.is(css))v=row.selectFirst(css);}
                 catch(IllegalArgumentException e){return "";}
             }
@@ -216,7 +249,7 @@ final class Source {
             if(kind.equals("textnodes"))return clean(v.textNodes().stream().map(TextNode::getWholeText).reduce("",String::concat).trim());
             return clean(v.text().trim());
         }
-        private String clean(String value){return replaceLiteral.isEmpty()?value:value.replace(replaceLiteral,"").trim();}
+        String clean(String value){return replaceLiteral.isEmpty()?value:value.replace(replaceLiteral,"").trim();}
     }
     static Rule rule(JSONObject obj,String key,String attr)throws Exception{
         String s=obj.optString(key,"").trim();
@@ -487,6 +520,7 @@ final class Source {
             boolean nested=false;
             for(Element parent=node.parent();parent!=null;parent=parent.parent())if(selected.contains(parent)){nested=true;break;}
             if(nested)continue;
+            node=node.clone();
             String extracted;
             if(body.extract.equals("owntext"))extracted=node.ownText();
             else if(body.extract.equals("textnodes"))extracted=node.textNodes().stream().map(TextNode::getWholeText).reduce("",String::concat);
@@ -498,7 +532,7 @@ final class Source {
                 for(Element block:node.select("p,div,li,blockquote,h1,h2,h3,h4"))block.appendText("\n");
                 extracted=node.wholeText();
             }
-            for(String p:extracted.split("[\\r\\n]+")){
+            for(String p:body.clean(extracted).split("[\\r\\n]+")){
                 p=p.trim();if(!p.isEmpty())out.append(p).append('\n');
                 if(out.length()>160000)throw new Invalid("单章正文超过长度限制");
             }

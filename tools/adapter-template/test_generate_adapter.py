@@ -18,4 +18,29 @@ class GeneratorTest(unittest.TestCase):
             self.assertTrue((out / (cls + ".java")).exists())
             self.assertTrue((out / (cls + "Test.java")).exists())
 
+    def test_rejects_malformed_local_and_injectable_hosts(self):
+        for url in ("https://[::1]", "https://sub.localhost", "https://router.local",
+                    "https://a.internal", "https://foo..example.org", "https://-bad.example.org",
+                    "https://example.org\\evil", "https://exa\nmple.org", "https://example.org\"evil",
+                    "https://example.org/\n", "https://example.org/#token", "https://example.org/?token=secret"):
+            with self.subTest(url=url), self.assertRaises(ValueError): parse_site(url)
+
+    def test_generated_contracts_are_executable_and_use_only_injected_pages(self):
+        parsed, base = parse_site("https://novel.example.org/")
+        with tempfile.TemporaryDirectory() as tmp:
+            out=Path(tmp); cls=write(out,parsed,base,"示例","综合小说")
+            java=(out/(cls+".java")).read_text(encoding="utf-8")
+            test=(out/(cls+"Test.java")).read_text(encoding="utf-8")
+            self.assertIn("Source.PageReader pages",java)
+            self.assertNotIn("@Ignore",test);self.assertNotIn("assertTrue(true)",test)
+            for operation in ("adapter.search(","adapter.details(","adapter.catalog(","adapter.chapter("):
+                self.assertIn(operation,test)
+            self.assertIn("Unexpected fixture request",test)
+            folder=out/"resources"/"adapters"/parsed.hostname
+            fixture=json.loads((folder/"fixture-source.json").read_text(encoding="utf-8"))
+            pages=json.loads((folder/"fixture-pages.json").read_text(encoding="utf-8"))
+            self.assertEqual("https://novel.example.org",fixture["bookSourceUrl"])
+            self.assertIn("/chapter/1_2",pages)
+            self.assertIn("/json",pages)
+
 if __name__ == "__main__": unittest.main()

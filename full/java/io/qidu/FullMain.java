@@ -117,7 +117,7 @@ public final class FullMain extends Main {
                 Library.Catalog c=library.load(bid);
                 int downloaded=0;
                 for(String chapter:c.ids)if(library.cached(chapter))downloaded++;
-                personal.registerOnline(c.id,c.title,c.author,c.cover,"",c.sourceId,c.url,c.ids.size(),downloaded,
+                personal.registerOnline(c.id,c.title,c.author,c.cover,c.intro,c.sourceId,c.url,c.ids.size(),downloaded,
                     library.db.getLong("time:"+c.id,0));
             }
         }catch(Exception ignored){}
@@ -206,6 +206,9 @@ public final class FullMain extends Main {
         alert.show();
     }
     <T>void run(String title,Job<T> work,Done<T> done){
+        run(title,work,done,this::fail);
+    }
+    <T>void run(String title,Job<T> work,Done<T> done,java.util.function.Consumer<Exception> failure){
         closePanel();
         LinearLayout l=box(false);l.setPadding(dp(24),dp(20),dp(24),dp(24));
         TextView status=label(title+"…",17,ink);runningStatus=status;l.addView(status);
@@ -222,10 +225,10 @@ public final class FullMain extends Main {
                 T result=work.run();
                 runOnUiThread(()->{
                     if(request!=n||panel!=progress||!progress.isShowing())return;
-                    runningStatus=null;closePanel();try{done.show(result);}catch(Exception e){fail(e);}
+                    runningStatus=null;closePanel();try{done.show(result);}catch(Exception e){failure.accept(e);}
                 });
             }catch(Exception e){
-                runOnUiThread(()->{if(request==n&&panel==progress&&progress.isShowing()){runningStatus=null;closePanel();fail(e);}});
+                runOnUiThread(()->{if(request==n&&panel==progress&&progress.isShowing()){runningStatus=null;closePanel();failure.accept(e);}});
             }finally{
                 Source.leaveCallGroup(calls);activeCallGroups.remove(calls);
             }
@@ -702,6 +705,7 @@ public final class FullMain extends Main {
         weight(info,label(c.host+" · "+c.ids.size()+" 章",13,muted));
         info.addView(action("选章下载",()->selectDownloadChapters(c)));
         info.addView(action("更新目录",()->refresh(c)));
+        l.addView(action("作品信息",()->bookInformation(c)));
         LinearLayout quick=box(true);l.addView(quick);
         weight(quick,button("一键下载全部章节",()->batch(c,0,0,0)));
         quick.addView(action("更多下载",()->modes(c)));
@@ -735,6 +739,23 @@ public final class FullMain extends Main {
         });
         fill.run();
         l.addView(view,new LinearLayout.LayoutParams(-1,0,1));showSheet(l,-1);
+    }
+    void bookInformation(Catalog c){
+        LinearLayout l=sheet(c.title);
+        l.addView(label("作者："+(c.author.isEmpty()?"暂无信息":c.author),16,ink));
+        l.addView(label(c.host,13,muted));
+        if(!c.latestChapter.isEmpty())l.addView(label("最新章节："+c.latestChapter,14,ink));
+        TextView intro=label(c.intro.isEmpty()?"尚未获取简介，可刷新作品信息。":c.intro,16,ink);
+        intro.setTextIsSelectable(true);l.addView(intro);
+        l.addView(button("刷新作品信息",()->run("读取作品信息",()->{
+            WebsiteAdapter adapter=library.adapter(library.sourceForCatalog(c).id);
+            WebsiteAdapter.BookInfo details=adapter.details(c.url);
+            c.metadata(details.cover.isEmpty()?c.cover:details.cover,details.author.isEmpty()?c.author:details.author)
+                .extendedMetadata(details.intro,details.latestChapter);
+            if(!library.str("title:"+c.id).isEmpty())library.store(c);
+            return c;
+        },this::bookInformation)));
+        l.addView(button("返回目录",()->catalog(c)));displaySheet(l);
     }
     void selectDownloadChapters(Catalog c){
         closePanel();
@@ -845,7 +866,17 @@ public final class FullMain extends Main {
             String key=library.prepare(c,i);
             if(library.str("title:"+c.id).isEmpty())library.store(c);
             return key;
-        },k->startChapter(c,i,k));
+        },k->startChapter(c,i,k),e->chapterFailed(c,i,e));
+    }
+    void chapterFailed(Catalog c,int i,Exception e){
+        if(isDestroyed()||isFinishing())return;
+        AlertDialog.Builder alert=new AlertDialog.Builder(this).setTitle("章节加载失败")
+            .setMessage(c.name(i)+"\n\n"+Repository.explain(e))
+            .setPositiveButton("重试本章",(d,w)->read(c,i))
+            .setNegativeButton("返回目录",(d,w)->catalog(c));
+        if(!Repository.details(e).isEmpty())alert.setNeutralButton("诊断详情",(d,w)->
+            new AlertDialog.Builder(this).setTitle("本次请求 · 查询参数已隐藏").setMessage(Repository.details(e)).setPositiveButton("关闭",null).show());
+        alert.show();
     }
     void startChapter(Catalog c,int i,String key){
         closePanel();

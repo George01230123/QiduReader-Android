@@ -45,4 +45,20 @@ public class WebsiteAdapterTest {
         WebsiteAdapter adapter=new LegadoWebsiteAdapter(new Source(rules()),url->Jsoup.parse("<h1>Access denied</h1>",url));
         assertThrows(Source.Invalid.class,()->adapter.chapter("第一章", "https://sample.qidu.invalid/1"));
     }
+    @Test public void unsupportedDetailsFailBeforeMakingARequest()throws Exception{
+        int[] requests={0};
+        WebsiteAdapter adapter=new LegadoWebsiteAdapter(new Source(new JSONObject(Demo.json)),url->{requests[0]++;throw new java.io.IOException("offline");});
+        assertThrows(Source.Invalid.class,()->adapter.details("https://sample.qidu.invalid/book"));
+        assertEquals(0,requests[0]);
+    }
+    @Test public void jsonDetailsExtractMetadataAndToc()throws Exception{
+        JSONObject raw=rules();raw.put("ruleBookInfo",new JSONObject().put("name","$.name").put("author","$.author")
+            .put("intro","$.intro").put("coverUrl","$.cover").put("lastChapter","$.latest").put("tocUrl","$.toc"));
+        WebsiteAdapter adapter=new LegadoWebsiteAdapter(new Source(raw),url->JsonRules.document(
+            "{\"name\":\" 雨停以后 \",\"author\":\"林海\",\"intro\":\"灯塔边的故事\",\"cover\":\"/cover.jpg\",\"latest\":\"第三章\",\"toc\":\"/toc\"}"));
+        WebsiteAdapter.BookInfo book=adapter.details("https://sample.qidu.invalid/book");
+        assertEquals("雨停以后",book.name);assertEquals("林海",book.author);
+        assertEquals("灯塔边的故事",book.intro);assertEquals("第三章",book.latestChapter);
+        assertEquals("https://sample.qidu.invalid/toc",book.tocUrl);
+    }
 }

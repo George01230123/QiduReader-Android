@@ -28,7 +28,9 @@ final class LegadoWebsiteAdapter implements WebsiteAdapter {
         return Collections.unmodifiableList(out);
     }
     @Override public BookInfo details(String bookUrl)throws Exception{
-        String url=Source.url(bookUrl,source.host).toString();Document doc=pages.read(url);
+        String url=Source.url(bookUrl,source.host).toString();
+        if(detailRules.optString("name","").trim().isEmpty())throw new Source.Invalid("此书源未提供作品信息规则，目录和正文仍可单独使用");
+        Document doc=pages.read(url);
         String name=value(doc,"name","text",160);
         if(name.isEmpty())throw new Source.Invalid("详情规则未匹配书名，请补充 ruleBookInfo.name");
         String cover=link(doc,url,"coverUrl","src"),toc=link(doc,url,"tocUrl","href");

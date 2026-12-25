@@ -51,4 +51,25 @@ public class NetworkDiagnosticsUiTest {
         assertNotNull(find(root,"检查全部仓库（不导入）"));
         assertNull(find(root,"更新全部仓库"));
     }
+    @Test public void bookInformationCanOpenWithoutFetchingNetwork()throws Exception{
+        Library.Catalog c=new Library.Catalog("雨停以后","https://sample.qidu.invalid/book",
+            new org.json.JSONArray().put(new org.json.JSONObject().put("name","第一章 雨停").put("url","https://sample.qidu.invalid/1")),"missing-source");
+        c.metadata("","林海");main.catalog(c);
+        TextView info=find(main.panel.getWindow().getDecorView(),"作品信息");assertNotNull(info);info.performClick();
+        View root=main.panel.getWindow().getDecorView();
+        assertNotNull(find(root,"作者：林海"));
+        assertNotNull(find(root,"尚未获取简介，可刷新作品信息。"));
+        assertNotNull(find(root,"刷新作品信息"));
+        assertNotNull(find(root,"返回目录"));
+    }
+    @Test public void failedChapterOffersRetryAndKeepsCurrentReadingContext()throws Exception{
+        Library.Catalog c=new Library.Catalog("雨停以后","https://sample.qidu.invalid/book",
+            new org.json.JSONArray().put(new org.json.JSONObject().put("name","第一章 雨停").put("url","https://sample.qidu.invalid/1")),"missing-source");
+        main.currentBook=c;main.read(c,0);main.task.get(10,java.util.concurrent.TimeUnit.SECONDS);
+        Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+        android.app.AlertDialog dialog=org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+        assertNotNull(dialog);assertEquals("重试本章",dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE).getText().toString());
+        assertEquals("返回目录",dialog.getButton(android.content.DialogInterface.BUTTON_NEGATIVE).getText().toString());
+        assertSame(c,main.currentBook);
+    }
 }

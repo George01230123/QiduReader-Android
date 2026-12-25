@@ -404,10 +404,13 @@ final class Library implements AutoCloseable {
     static class Catalog {
         final String id; String title; final String host,url,sourceId;
         final JSONArray rows;
-        String cover="",author="",inspection="";
+        String cover="",author="",intro="",latestChapter="",inspection="";
         Catalog report(String value){inspection=value;return this;}
         final Map<String,Integer> positions=new HashMap<>();
         Catalog metadata(String cover,String author){this.cover=cover;this.author=author;return this;}
+        Catalog extendedMetadata(String intro,String latestChapter){
+            this.intro=intro==null?"":intro;this.latestChapter=latestChapter==null?"":latestChapter;return this;
+        }
         final ArrayList<String> ids=new ArrayList<>();
         Catalog(String title,String url,JSONArray rows)throws Exception{
             this(title,url,rows,"");
@@ -436,7 +439,8 @@ final class Library implements AutoCloseable {
         if(known!=null)return known;
         AtomicFile f=new AtomicFile(new File(root,id+".json"));
         JSONObject o=new JSONObject(new String(f.readFully(),StandardCharsets.UTF_8));
-        return remember(new Catalog(o.getString("name"),o.getString("url"),o.getJSONArray("rows"),o.optString("sourceId",""),id).metadata(o.optString("cover"),o.optString("author")).report(o.optString("inspection")));
+        return remember(new Catalog(o.getString("name"),o.getString("url"),o.getJSONArray("rows"),o.optString("sourceId",""),id)
+            .metadata(o.optString("cover"),o.optString("author")).extendedMetadata(o.optString("intro"),o.optString("latestChapter")).report(o.optString("inspection")));
     }
     Catalog findCatalog(String url,String sourceId)throws Exception{
         if(sourceId.isEmpty())return null;
@@ -449,7 +453,9 @@ final class Library implements AutoCloseable {
             int matches=0;boolean sameSource=false;
             for(SourceEntry entry:sources())if(entry.host.equals(old.host)){matches++;sameSource|=entry.id.equals(sourceId);}
             if(matches==1&&sameSource){
-                Catalog migrated=new Catalog(old.title,old.url,old.rows,sourceId,old.id);store(migrated);return migrated;
+                Catalog migrated=new Catalog(old.title,old.url,old.rows,sourceId,old.id)
+                    .metadata(old.cover,old.author).extendedMetadata(old.intro,old.latestChapter).report(old.inspection);
+                store(migrated);return migrated;
             }
         }
         return null;
@@ -458,7 +464,7 @@ final class Library implements AutoCloseable {
         Catalog c=load(id);c.title=title==null?"":title;store(c);
     }
     synchronized void store(Catalog c)throws Exception{
-        byte[] data=new JSONObject().put("inspection",c.inspection).put("cover",c.cover).put("author",c.author).put("name",c.title).put("url",c.url).put("rows",c.rows).put("sourceId",c.sourceId)
+        byte[] data=new JSONObject().put("inspection",c.inspection).put("cover",c.cover).put("author",c.author).put("intro",c.intro).put("latestChapter",c.latestChapter).put("name",c.title).put("url",c.url).put("rows",c.rows).put("sourceId",c.sourceId)
             .toString().getBytes(StandardCharsets.UTF_8);
         space(data.length);
         if(data.length>8*1024*1024)throw new Source.Invalid("目录或缓存过大，请先清理在线书架");
@@ -608,8 +614,9 @@ final class Library implements AutoCloseable {
         if(Thread.currentThread().isInterrupted()||taskId!=null&&(!k.equals(taskId)||!downloadTaskActive(taskId)))
             throw new InterruptedIOException("任务已取消");
         if(!replace&&cached(k))return 0;
+        // Foreground reading must reject error pages before they become durable offline content too.
+        Source.validateChapter(c.name(index),text);
         boolean verify=taskId!=null||c.rows.getJSONObject(index).has("originSource");
-        if(verify)Source.validateChapter(c.name(index),text);
         String digest=key(text.trim());
         if(verify&&DatabaseUtils.longForQuery(sourceDb,
             "SELECT COUNT(*) FROM chapter_hashes WHERE catalog_id=? AND digest=? AND chapter_id<>?",new String[]{c.id,digest,k})>0)
