@@ -13,3 +13,6 @@ key.properties
 .idea/
 *.iml
 .externalNativeBuild/
+
+__pycache__/
+*.pyc

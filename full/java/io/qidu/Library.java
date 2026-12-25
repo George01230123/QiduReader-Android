@@ -20,6 +20,7 @@ final class Library implements AutoCloseable {
     final File root;
     final SourceDatabase sourceHelper;
     final SQLiteDatabase sourceDb;
+    final SourceRegistry sourceRegistry;
     static final int MAX_SOURCES=5000;
     static final int MAX_DOWNLOAD_BATCH=10000;
     static final int MAX_DOWNLOAD_TASKS=50000;
@@ -31,6 +32,8 @@ final class Library implements AutoCloseable {
         db=context.getSharedPreferences("sources",0);
         sourceHelper=new SourceDatabase(context.getApplicationContext());
         sourceDb=sourceHelper.getWritableDatabase();
+        SourceRegistry metadata;try{metadata=new SourceRegistry(context.getApplicationContext());}catch(IOException e){metadata=null;}
+        sourceRegistry=metadata;
         migrateLegacySources();
     }
     @Override public synchronized void close(){sourceHelper.close();}
@@ -192,6 +195,9 @@ final class Library implements AutoCloseable {
         saveSources(Collections.singletonList(source),enabled);
     }
     synchronized void saveSources(Collection<Source> incoming,boolean enabled)throws Source.Invalid{
+        saveSources(incoming,enabled,"");
+    }
+    synchronized void saveSources(Collection<Source> incoming,boolean enabled,String origin)throws Source.Invalid{
         LinkedHashMap<String,Source> unique=new LinkedHashMap<>();for(Source source:incoming)unique.put(source.id,source);
         long count=DatabaseUtils.longForQuery(sourceDb,"SELECT COUNT(*) FROM sources",null);
         HashSet<String> existing=new HashSet<>();
@@ -212,7 +218,9 @@ final class Library implements AutoCloseable {
             }
             sourceDb.setTransactionSuccessful();
         }finally{sourceDb.endTransaction();}
+        if(sourceRegistry!=null)for(Source source:unique.values())try{sourceRegistry.remember(source,origin,System.currentTimeMillis());}catch(IOException ignored){}
     }
+    WebsiteAdapter adapter(String id)throws Exception{return new LegadoWebsiteAdapter(source(id));}
     void setSourceEnabled(String id,boolean enabled){
         ContentValues values=new ContentValues();values.put("enabled",enabled?1:0);values.put("updated",System.currentTimeMillis());
         sourceDb.update("sources",values,"id=?",new String[]{id});

@@ -131,31 +131,34 @@ final class Source {
         catch(Exception e){throw new IOException("页面读取失败",e);}
     }
     static final class Rule {
-        final String css,extract;
+        final String css,extract,replaceLiteral;
         Rule(String rule,String suffix)throws Invalid{
             String s=rule.trim().replaceFirst("(?i)^@css:","");
-            if(s.startsWith("$")){JsonRules.validate(s);css=s;extract=suffix;return;}
+            if(s.startsWith("$")){JsonRules.validate(s);css=s;extract=suffix;replaceLiteral="";return;}
             String operationValue=suffix;
-            if(s.startsWith("class."))s="."+s.substring(6);
-            else if(s.startsWith("id."))s="#"+s.substring(3);
-            else if(s.startsWith("tag."))s=s.substring(4);
-            if(!suffix.isEmpty()&&s.equalsIgnoreCase(suffix))s="";
+            String literal="";
             int delimiter=s.lastIndexOf('@');
             if(delimiter>=0){
                 String operation=s.substring(delimiter+1).trim().toLowerCase(Locale.ROOT);
                 if(!operation.isEmpty()){
+                    int remove=operation.indexOf("##");
+                    if(remove>=0){literal=operation.substring(remove+2);operation=operation.substring(0,remove);
+                        if(literal.isEmpty()||literal.length()>256||literal.matches("(?s).*[\\\\.^$|?*+()\\[\\]{}].*"))throw new Invalid("仅支持安全的固定文字清理规则");}
                     if(!operation.matches("text|textnodes|owntext|html|all|href|src"))
                         throw new Invalid("暂不支持此书源取值方式 @"+operation);
                     operationValue=operation;
                     s=s.substring(0,delimiter).trim();
                 }
             }
+            s=legadoCss(s);
+            if(!suffix.isEmpty()&&s.equalsIgnoreCase(suffix))s="";
             if(s.startsWith("@css:"))s=s.substring(5);
             if(s.matches("^(?:class|id|tag)\\.$"))throw new Invalid("书源规则缺少选择器");
-            if(s.length()>160||s.matches(".*\\.\\d+$")||!safeCss(s)||s.split(" +").length>8)
+            if(s.length()>160||s.matches(".*\\.\\d+$")||!safeCss(s)||s.matches("(?s).*(?::(?!eq\\([0-9]{1,4}\\))|\\((?![0-9]{1,4}\\))).*")||s.split(" +").length>8)
                 throw new Invalid("暂不支持此规则，支持简单 CSS、@text 和 @href");
             extract=operationValue;
             css=s;
+            replaceLiteral=literal;
             try{if(!css.isEmpty())Jsoup.parse("").select(css);}
             catch(IllegalArgumentException e){throw new Invalid("CSS 选择器无效");}
         }
@@ -172,12 +175,31 @@ final class Source {
             return matches;
         }
         static boolean safeCss(String s){
-            String allowed=" _#.*+~:,[]=\"'->";
+            String allowed=" _#.*+~:,[]=\"'->()";
             for(int i=0;i<s.length();i++){
                 char c=s.charAt(i);
                 if(!Character.isLetterOrDigit(c)&&allowed.indexOf(c)<0)return false;
             }
             return true;
+        }
+        private static String legadoCss(String raw)throws Invalid{
+            String[] parts=raw.trim().split("@",-1);StringBuilder css=new StringBuilder();
+            for(String part:parts){
+                java.util.regex.Matcher m=Pattern.compile("(?i)^(class|id|tag)\\.([A-Za-z0-9_-]+)(?:\\.([0-9]{1,4}))?$").matcher(part.trim());
+                if(m.matches()){
+                    if(css.length()>0)css.append(' ');
+                    String kind=m.group(1).toLowerCase(Locale.ROOT),name=m.group(2);
+                    css.append(kind.equals("class")?".":kind.equals("id")?"#":"").append(name);
+                    if(m.group(3)!=null)css.append(":eq(").append(m.group(3)).append(')');
+                }else if(parts.length==1&&!part.contains("@")){
+                    String legacy=part.trim();
+                    if(legacy.startsWith("class."))return "."+legacy.substring(6);
+                    if(legacy.startsWith("id."))return "#"+legacy.substring(3);
+                    if(legacy.startsWith("tag."))return legacy.substring(4);
+                    return legacy;
+                }else throw new Invalid("暂不支持此 Legado 选择器链");
+            }
+            return css.toString();
         }
         String value(Element row,boolean href){
             if(css.startsWith("$"))return JsonRules.value(row,css);
@@ -188,12 +210,13 @@ final class Source {
             }
             if(v==null)return "";
             String kind=href?"href":extract;
-            if(kind.equals("href")||kind.equals("src"))return v.attr(kind).trim();
-            if(kind.equals("html")||kind.equals("all"))return v.html().trim();
-            if(kind.equals("owntext"))return v.ownText().trim();
-            if(kind.equals("textnodes"))return v.textNodes().stream().map(TextNode::getWholeText).reduce("",String::concat).trim();
-            return v.text().trim();
+            if(kind.equals("href")||kind.equals("src"))return clean(v.attr(kind).trim());
+            if(kind.equals("html")||kind.equals("all"))return clean(v.html().trim());
+            if(kind.equals("owntext"))return clean(v.ownText().trim());
+            if(kind.equals("textnodes"))return clean(v.textNodes().stream().map(TextNode::getWholeText).reduce("",String::concat).trim());
+            return clean(v.text().trim());
         }
+        private String clean(String value){return replaceLiteral.isEmpty()?value:value.replace(replaceLiteral,"").trim();}
     }
     static Rule rule(JSONObject obj,String key,String attr)throws Exception{
         String s=obj.optString(key,"").trim();
@@ -358,7 +381,8 @@ final class Source {
         Set<String> targets=new LinkedHashSet<>();
         if(next!=null)for(Element e:next.all(doc)){
             if(e.hasClass("disabled")||"true".equals(e.attr("aria-disabled")))continue;
-            targets.add(resolve(address,e.attr("href").trim()));
+            String value=e instanceof JsonRules.JsonElement?JsonRules.scalar(((JsonRules.JsonElement)e).data):e.attr("href").trim();
+            if(!value.isEmpty())targets.add(resolve(address,value));
         }
         // Prefer explicit source rules. Only infer ordinary same-host "next" links.
         if(targets.isEmpty())for(Element e:doc.select("a,link[rel=next]")){
@@ -414,7 +438,7 @@ final class Source {
             throw new Invalid("章节过短或正文未完整加载");
     }
     String text(String address)throws Exception{
-        return extract(page(address));
+        return downloadText(address);
     }
     String downloadText(String address)throws Exception{
         return downloadText(address,url->page(url,true));
@@ -432,7 +456,7 @@ final class Source {
                 String label=e.text().trim();
                 if(next==null&&(!label.startsWith("下")||!NEXT_LINK.matcher(label).matches()))continue;
                 if(label.contains("下一章")||label.contains("下章"))continue;
-                String href=e.attr("href").trim();
+                String href=e instanceof JsonRules.JsonElement?JsonRules.scalar(((JsonRules.JsonElement)e).data):e.attr("href").trim();
                 if(href.isEmpty()&&!e.hasAttr("onclick"))continue;
                 targets.add(resolve(address,href));
             }
@@ -441,6 +465,7 @@ final class Source {
             String segment=extract(doc);
             if(!segments.add(segment))throw new Invalid("正文分页内容重复");
             if(result.length()+segment.length()>160000)throw new Invalid("单章正文超过长度限制");
+            if(result.length()>0&&result.charAt(result.length()-1)!='\n'&&!segment.isEmpty())result.append('\n');
             result.append(segment);
             if(targets.isEmpty())return result.toString();
             address=targets.iterator().next();

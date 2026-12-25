@@ -1,6 +1,6 @@
 # 栖读 · Qidu Reader for Android
 
-**[下载 Full 书源版 · 0.4.0-preview16](https://github.com/George01230123/QiduReader-Android/releases/download/v0.4.0-preview16/QiduReader-Full-0.4.0-preview16.apk)**
+**[下载 Full 书源版 · 0.4.0-preview18](https://github.com/George01230123/QiduReader-Android/releases/download/v0.4.0-preview18/QiduReader-Full-0.4.0-preview18.apk)**
 
 [网络诊断与书源兼容性](docs/network-preview16.md) · 长按正文可选字、高亮和记笔记，点击底部百分比可查看进度与历史。
 
@@ -14,7 +14,7 @@
 
 两个版本需要 Android 8.0 及以上，可同时安装。书架、书签和进度互相独立。保留原书和原应用，避免丢失进度。只安装 .apk 文件，.sha256 文件用于校验。
 
-[Full 校验值](https://github.com/George01230123/QiduReader-Android/releases/download/v0.4.0-preview16/QiduReader-Full-0.4.0-preview16.apk.sha256) · [Lite 校验值](https://github.com/George01230123/QiduReader-Android/releases/download/v0.3.5/QiduReader-Lite-0.3.5.apk.sha256) · [全部版本](https://github.com/George01230123/QiduReader-Android/releases)
+[Full 校验值](https://github.com/George01230123/QiduReader-Android/releases/download/v0.4.0-preview18/QiduReader-Full-0.4.0-preview18.apk.sha256) · [Lite 校验值](https://github.com/George01230123/QiduReader-Android/releases/download/v0.3.5/QiduReader-Lite-0.3.5.apk.sha256) · [全部版本](https://github.com/George01230123/QiduReader-Android/releases)
 阅读页顶部有小书签标签，点击后会显示较大的成功提示。阅读方式和更新选项位于主页面右下角设置。Full 自动更新默认关闭。用户开启后，仅在书架显示且满 24 小时检查一次，不在后台定时运行；只显示下载页，由用户决定是否安装。Lite 始终离线。
 
 ![书架右下角的设置入口](docs/home-settings.png)
@@ -29,7 +29,7 @@
 
 ## Full
 
-点书架底部绿色「书源」进入管理。Lite 会尝试打开已安装的 Full，尚未安装时提供下载按钮。两个版本的书架独立。Full 可试读离线示例《雨停以后》。只导入可信且获授权的书源，网站会收到访问及搜索请求。栖读不托管书源，也不代你验证网站授权。Full 支持 Legado JSON 的有限安全子集，包括数组批量导入、HTTPS 地址导入、手动书源仓库、规则 JSON 导出、SQLite 本地保存、同域多书源、基础 CSS 选择器和最多 50 个来源并行搜索。书源总量上限 5000，每次导入上限 2000 条、文件上限 2 MiB。XPath、JSONPath、正则规则、动态页面、脚本、登录和自定义请求头暂不支持。详见[使用说明](docs/preview.md)及[示例 JSON](docs/sample-source.json)。
+点书架底部绿色「书源」进入管理。Lite 会尝试打开已安装的 Full，尚未安装时提供下载按钮。两个版本的书架独立。Full 可试读离线示例《雨停以后》。只导入可信且获授权的书源，网站会收到访问及搜索请求。栖读不托管书源，也不代你验证网站授权。Full 支持 Legado JSON 的有限安全子集，包括数组批量导入、HTTPS 地址导入、手动书源仓库、规则 JSON 导出、SQLite 本地保存、同域多书源、基础 CSS 选择器和最多 50 个来源并行搜索。书源总量上限 5000，每次导入上限 2000 条、文件上限 2 MiB。XPath、复杂 JSONPath、正则规则、动态页面、脚本、登录和自定义请求头暂不支持。详见[使用说明](docs/preview.md)及[示例 JSON](docs/sample-source.json)。
 
 [Windows 版](https://github.com/George01230123/QiduReader)独立维护。旧调试签名包无法直接覆盖正式版。尚未在 F-Droid 上架。
 

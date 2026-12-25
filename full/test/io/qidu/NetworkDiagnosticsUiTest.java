@@ -42,4 +42,13 @@ public class NetworkDiagnosticsUiTest {
             assertNotNull(text,find(main.panel.getWindow().getDecorView(),text));
         main.closePanel();
     }
+    @Test public void repositoryRowsShowPathAndSeparateCheckFromUpdate(){
+        main.library.db.edit().putStringSet("sourceRepos",new java.util.HashSet<>(java.util.Arrays.asList(
+            FullMain.TICKMAO_GITHUB_RAW,"https://raw.githubusercontent.com/other/repo/main/sources.json"))).commit();
+        main.repositories();View root=main.panel.getWindow().getDecorView();
+        assertNotNull(find(root,"/tickmao/Novel/master/sources/legado/full.json"));
+        assertNotNull(find(root,"/other/repo/main/sources.json"));
+        assertNotNull(find(root,"检查全部仓库（不导入）"));
+        assertNull(find(root,"更新全部仓库"));
+    }
 }

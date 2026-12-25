@@ -53,7 +53,7 @@ public class SourceTest {
     @Test public void rejectUnsupported()throws Exception{
         for(String key:new String[]{"jsLib","header","loginUrl"})
             assertThrows(Source.Invalid.class,()->new Source(new JSONObject(Demo.json).put(key,"test")));
-        for(String bad:new String[]{"@js:abc","a:matches(.*)","a@href##abc","<js>abc</js>"})
+        for(String bad:new String[]{"@js:abc","a:matches(.*)","a@href##(abc)","<js>abc</js>"})
             assertThrows(Source.Invalid.class,()->new Source.Rule(bad,"text"));
         assertThrows(Source.Invalid.class,()->Source.read(new ByteArrayInputStream(new byte[33]),32));
     }
@@ -68,6 +68,13 @@ public class SourceTest {
         org.jsoup.nodes.Element link=org.jsoup.Jsoup.parse(
             "<a href='/chapter'>第一章</a>").selectFirst("a");
         assertEquals("/chapter",href.value(link,true));
+    }
+
+    @Test public void sourceRulesApplyOnlyLiteralLegadoRemovalSuffixes()throws Exception{
+        Source.Rule rule=new Source.Rule("tag.p@text##作者：", "text");
+        org.jsoup.nodes.Document page=org.jsoup.Jsoup.parse("<p>作者：林海</p>");
+        assertEquals("林海",rule.value(page,false));
+        assertThrows(Source.Invalid.class,()->new Source.Rule("tag.p@text##(a+)+", "text"));
     }
 
     @Test public void legadoRuleSuffixesExtractTextAndOwnText()throws Exception{

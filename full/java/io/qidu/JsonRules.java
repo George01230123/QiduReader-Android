@@ -62,8 +62,9 @@ final class JsonRules {
         return values;
     }
     static Elements all(Element root,String path){Elements out=new Elements();for(Object value:evaluate(root,path))out.add(new JsonElement(value));return out;}
+    static String scalar(Object value){return value instanceof String||value instanceof Number||value instanceof Boolean?value.toString().trim():"";}
     static String value(Element root,String path){
         List<Object> values=evaluate(root,path);if(values.isEmpty())return "";Object value=values.get(0);
-        return value instanceof String||value instanceof Number||value instanceof Boolean?value.toString().trim():"";
+        return scalar(value);
     }
 }

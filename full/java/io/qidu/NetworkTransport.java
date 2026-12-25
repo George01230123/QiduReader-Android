@@ -49,7 +49,7 @@ final class NetworkTransport {
                     return Collections.singletonList(selected);
                 }).eventListener(trace).connectionPool(new ConnectionPool(0,1,TimeUnit.SECONDS))
                     .connectTimeout(Math.min(base.connectTimeoutMillis(),3000),TimeUnit.MILLISECONDS)
-                    .readTimeout(Math.min(base.readTimeoutMillis(),6000),TimeUnit.MILLISECONDS)
+                    .readTimeout(base.readTimeoutMillis(),TimeUnit.MILLISECONDS)
                     .callTimeout(Math.max(1,Math.min(base.callTimeoutMillis(),TimeUnit.NANOSECONDS.toMillis(deadline-System.nanoTime()))),TimeUnit.MILLISECONDS)
                     .retryOnConnectionFailure(false).followRedirects(false).followSslRedirects(false).build();
                 Request request=new Request.Builder().url(url).header("User-Agent","Mozilla/5.0 (Android) QiduReader/0.4")

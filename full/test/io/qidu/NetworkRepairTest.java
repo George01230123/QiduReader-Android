@@ -9,6 +9,13 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class NetworkRepairTest {
+    @Test public void repositoryReadTimeoutIsPreservedRatherThanReducedToSixSeconds()throws Exception{
+        OkHttpClient http=responseClient(c->{
+            assertEquals(25000,c.readTimeoutMillis());
+            return response(c,200,"text/plain",new byte[]{65});
+        }).newBuilder().readTimeout(25,java.util.concurrent.TimeUnit.SECONDS).build();
+        assertEquals("A",Source.download(http,HttpUrl.get("https://timeouts.example.org/"),100));
+    }
     private OkHttpClient responseClient(Interceptor interceptor){
         return Source.client.newBuilder().dns(h->List.of(InetAddress.getByName("8.8.8.8")))
             .addInterceptor(interceptor).build();
