@@ -9,15 +9,16 @@ public final class DownloadApp extends Application {
     DownloadQueue queue;
     private ConnectivityManager connectivity;
     private final ConnectivityManager.NetworkCallback networks=new ConnectivityManager.NetworkCallback(){
-        @Override public void onAvailable(Network network){AddressHealth.clear();queue.network(true);}
-        @Override public void onLost(Network network){AddressHealth.clear();queue.network(connectivity.getActiveNetwork()!=null);}
-        @Override public void onLinkPropertiesChanged(Network network,LinkProperties properties){AddressHealth.clear();}
+        @Override public void onAvailable(Network network){NetworkRoute.invalidate();AddressHealth.clear();queue.network(true);}
+        @Override public void onLost(Network network){NetworkRoute.invalidate();AddressHealth.clear();queue.network(connectivity.getActiveNetwork()!=null);}
+        @Override public void onLinkPropertiesChanged(Network network,LinkProperties properties){NetworkRoute.invalidate();AddressHealth.clear();}
     };
     synchronized void initialize(){
         if(queue!=null)return;
         library=new Library(this);
         queue=new DownloadQueue(library,()->{});
         connectivity=getSystemService(ConnectivityManager.class);
+        NetworkRoute.applicationConnectivity=connectivity;
         try{
             if(connectivity!=null){
                 connectivity.registerDefaultNetworkCallback(networks);

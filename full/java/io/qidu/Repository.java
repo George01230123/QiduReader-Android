@@ -13,7 +13,15 @@ final class Repository extends okhttp3.EventListener {
     private static final ExecutorService resolver=new ThreadPoolExecutor(0,3,20,TimeUnit.SECONDS,
         new SynchronousQueue<>(),r->{Thread t=new Thread(r,"repository-dns");t.setDaemon(true);return t;});
     static final class Blocked extends UnknownHostException {
-        Blocked(){super("所有地址均被公网安全策略拦截");}
+        final List<String> addresses;
+        final boolean benchmarkAddress;
+        final int count;
+        Blocked(){this(Collections.emptyList(),false,0);}
+        Blocked(List<String> addresses,boolean benchmarkAddress,int count){
+            super("所有地址均被公网安全策略拦截");
+            this.addresses=Collections.unmodifiableList(new ArrayList<>(addresses));
+            this.benchmarkAddress=benchmarkAddress;this.count=count;
+        }
     }
     static final class DnsTimeout extends UnknownHostException {
         DnsTimeout(){super("DNS 解析超时");}
@@ -26,6 +34,11 @@ final class Repository extends okhttp3.EventListener {
     private String stage="DNS";
     void note(String line){trace.append(line).append('\n');}
     String failureStage(){return stage;}
+    String explainFailure(Exception error){
+        if(stage.equals("TLS 握手")&&hasResetMessage(error)&&!hasCertificateCause(error))
+            return "TLS 握手阶段连接被重置（Connection reset），尚未收到 HTTP 响应。已尝试的地址见诊断记录，请检查站点和当前网络路径；证书验证仍保持开启。";
+        return explain(error);
+    }
     static String details(Exception error){
         if(error instanceof Failure)return ((Failure)error).details;
         for(Throwable extra:error.getSuppressed())if(extra instanceof Failure)return ((Failure)extra).details;
@@ -48,7 +61,7 @@ final class Repository extends okhttp3.EventListener {
     @Override public void secureConnectEnd(Call call,Handshake hs){
         if(hs!=null)trace.append("TLS ").append(hs.tlsVersion()).append('\n');
     }
-    @Override public void secureConnectStart(Call call){stage="TLS 握手";note("阶段 TLS 握手");}
+    @Override public void secureConnectStart(Call call){stage="TLS 握手";note("TCP 连接成功，开始 TLS 握手");note("阶段 TLS 握手");}
     @Override public void connectEnd(Call call,InetSocketAddress addr,Proxy proxy,Protocol protocol){stage="HTTP 请求";note("TCP 连接成功");}
     @Override public void callFailed(Call call,IOException error){note("失败阶段 "+stage);}
     @Override public void responseBodyStart(Call call){stage="HTTP 响应正文";}
@@ -57,6 +70,7 @@ final class Repository extends okhttp3.EventListener {
     static List<InetAddress> filter(List<InetAddress> answers,StringBuilder log)throws UnknownHostException{
         if(answers==null||answers.isEmpty())throw new UnknownHostException("DNS 未返回地址");
         Set<InetAddress> safe=new LinkedHashSet<>();
+        List<String> blocked=new ArrayList<>();boolean benchmarkAddress=false;int blockedCount=0;
         for(InetAddress ip:answers){
             byte[] b=ip.getAddress();
             if(Source.mapped(b))ip=InetAddress.getByAddress(Arrays.copyOfRange(b,12,16));
@@ -64,17 +78,26 @@ final class Repository extends okhttp3.EventListener {
             if(log!=null)log.append(Source.mapped(b)?"IPv4-mapped IPv6 ":b.length==4?"IPv4 ":"IPv6 ")
                 .append(ip.getHostAddress()).append(ok?" 公网允许\n":" 安全拦截\n");
             if(ok)safe.add(ip);
+            else{
+                blockedCount++;
+                if(blocked.size()<8)blocked.add(ip.getHostAddress());
+                byte[] normalized=ip.getAddress();
+                if(normalized.length==4&&(normalized[0]&255)==198&&((normalized[1]&255)==18||(normalized[1]&255)==19))benchmarkAddress=true;
+            }
         }
-        if(safe.isEmpty())throw new Blocked();
+        if(safe.isEmpty())throw new Blocked(blocked,benchmarkAddress,blockedCount);
         return new ArrayList<>(safe);
     }
     List<InetAddress> lookup(String host)throws UnknownHostException{
+        return lookup(host,dns);
+    }
+    List<InetAddress> lookup(String host,Dns requestedResolver)throws UnknownHostException{
         stage="DNS";
         long start=System.nanoTime();
         Future<List<InetAddress>> job=null;
         trace.append("DNS ").append(host).append('\n');
         try{
-            job=resolver.submit(()->dns.lookup(host));
+            job=resolver.submit(()->requestedResolver.lookup(host));
             return filter(job.get(8,TimeUnit.SECONDS),trace);
         }catch(TimeoutException|RejectedExecutionException e){throw new DnsTimeout();}
         catch(InterruptedException e){Thread.currentThread().interrupt();throw new UnknownHostException("已取消");}
@@ -89,13 +112,27 @@ final class Repository extends okhttp3.EventListener {
         }
     }
     static String explain(Exception e){
+        if(e instanceof SSLPeerUnverifiedException||hasCertificateCause(e))return "HTTPS 证书验证失败，请核对域名、设备时间和证书链。";
         if(e instanceof Failure)return e.getMessage();
-        if(e instanceof Blocked)return "DNS 解析异常：目标地址均为非公网地址，已由安全策略（SSRF 防护）拦截。若出现 198.18.0.10，请检查私人 DNS、Wi-Fi 路由器 DNS 或网络中的 DNS 映射；不能据此断定手机开启了 VPN。";
+        // Source.download retains the original IOException and attaches this request's stage diagnosis.
+        // Read only our direct diagnostic record: no recursive traversal of suppressed exceptions.
+        for(Throwable extra:e.getSuppressed())if(extra instanceof Failure){
+            String message=extra.getMessage();if(message!=null&&!message.trim().isEmpty())return message;
+        }
+        if(e instanceof NetworkRoute.Changed)return "网络已切换，请重新检测或重试；不会继续使用旧网络的 DNS 地址建立连接。";
+        if(e instanceof Blocked){
+            Blocked blocked=(Blocked)e;
+            String addresses=blocked.addresses.isEmpty()?"": "（"+String.join("、",blocked.addresses)+(blocked.count>blocked.addresses.size()?" 等 "+blocked.count+" 个":"")+"）";
+            String reason=blocked.benchmarkAddress?"检测到 198.18.0.0/15 基准测试保留网段，可能来自 VPN Fake-IP 或网络 DNS 映射。请检查 VPN 的 DNS 模式、私人 DNS、Wi-Fi 路由器 DNS 或映射配置。":"请检查私人 DNS、Wi-Fi 路由器 DNS 或网络中的 DNS 映射。";
+            return "DNS 解析异常：目标地址均为非公网地址"+addresses+"，已由安全策略（SSRF 防护）拦截。"+reason+"应用不会连接这些地址，也不会跳过地址安全校验。";
+        }
         if(e instanceof DnsTimeout)return "DNS 解析超时，请检查网络或私人 DNS 设置。";
         if(e instanceof UnknownHostException)return "DNS 解析失败，请检查域名、网络和私人 DNS 设置。";
-        if(e instanceof SSLPeerUnverifiedException||hasCertificateCause(e))return "HTTPS 证书验证失败，请核对域名、设备时间和证书链。";
+        if(e instanceof SSLHandshakeException&&hasResetMessage(e))return "TLS 握手阶段连接被重置（Connection reset），请检查站点和当前网络路径，证书验证仍保持开启。";
         if(e instanceof SSLHandshakeException)return "TLS 握手失败，请检查站点的 TLS 配置或网络干扰，证书验证仍保持开启。";
+        if(e instanceof SSLException&&hasResetMessage(e))return "TLS 安全连接被重置（Connection reset），具体发生阶段见诊断记录，证书验证仍保持开启。";
         if(e instanceof SSLException)return "TLS 安全连接失败。";
+        if(e instanceof InterruptedIOException&&!(e instanceof SocketTimeoutException)&&"已取消".equals(e.getMessage()))return "请求已取消。";
         if(e instanceof InterruptedIOException)return "网络连接或读取超时，请稍后重试。";
         if(e instanceof SocketException&&hasResetMessage(e))return "TCP 连接收到 Connection reset；具体发生阶段见诊断记录。可重新检测或检查站点与 Wi-Fi 网络路径，安全校验仍保持启用。";
         if(e instanceof ConnectException)return "TCP 连接失败，尚未收到 HTTP 响应。请检查目标服务或网络路由。";
@@ -107,7 +144,7 @@ final class Repository extends okhttp3.EventListener {
         return "无法读取数据，请检查网络、服务器状态或文件。";
     }
     private static boolean hasCertificateCause(Throwable error){
-        for(Throwable t=error;t!=null;t=t.getCause())if(t instanceof java.security.cert.CertificateException)return true;
+        for(Throwable t=error;t!=null;t=t.getCause())if(t instanceof java.security.cert.CertificateException||t instanceof SSLPeerUnverifiedException)return true;
         return false;
     }
     private static boolean hasResetMessage(Throwable e){
@@ -131,16 +168,17 @@ final class Repository extends okhttp3.EventListener {
         catch(Source.Invalid e){throw new Source.Invalid("已拦截跨域或不安全的 HTTP 重定向，请使用最终 HTTPS JSON 直链。");}
     }
     RuleStream.Result load(String raw)throws Failure{
-        trace.append("请求 URL ").append(NetworkTransport.redacted(raw)).append("\n直连 · 系统 DNS · 仅允许公网 HTTPS\n");
+        trace.append("请求 URL ").append(NetworkTransport.redacted(raw)).append("\n遵循系统网络路由（可能经过 VPN） · 仅允许公网 HTTPS\n");
         try{
             HttpUrl url=address(raw);
             if(connectivity!=null&&connectivity.getActiveNetwork()==null)
                 throw new Source.Invalid("网络已断开，请连接 Wi-Fi 或移动网络后重试。");
+            NetworkRoute route=NetworkRoute.capture(connectivity);note(route.describe());
             OkHttpClient http=Source.client.newBuilder().connectTimeout(5,TimeUnit.SECONDS)
                 .readTimeout(25,TimeUnit.SECONDS).callTimeout(60,TimeUnit.SECONDS).build();
-            return NetworkTransport.get(http,url,this,r->RuleStream.read(r.body().byteStream()));
+            return NetworkTransport.get(http,url,this,r->RuleStream.read(r.body().byteStream()),route);
         }catch(Exception e){
-            String message=explain(e);
+            String message=explainFailure(e);
             if(e instanceof UnknownHostException&&!(e instanceof Blocked)&&connectivity!=null&&connectivity.getActiveNetwork()==null)
                 message="网络已断开，请恢复连接后重试。";
             if(trace.indexOf("DNS 耗时 ")<0)trace.append("DNS 未执行\n");

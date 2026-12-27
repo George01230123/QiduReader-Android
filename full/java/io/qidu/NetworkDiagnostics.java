@@ -37,6 +37,15 @@ final class NetworkDiagnostics {
     }
     static String run(String raw)throws IOException{return run(raw,Dns.SYSTEM);}
     static String run(String raw,Mode mode)throws IOException{return run(raw,Dns.SYSTEM,mode,PROBE);}
+    static String run(String raw,Mode mode,android.net.ConnectivityManager manager)throws IOException{
+        NetworkRoute route=NetworkRoute.capture(manager);
+        Probe bound=new Probe(){
+            public void tcp(StringBuilder out,InetAddress address,Family family){NetworkDiagnostics.tcp(out,address,family,route);}
+            public void tls(StringBuilder out,String host,InetAddress address,Family family){NetworkDiagnostics.tls(out,host,address,family,route);}
+            public void https(StringBuilder out,HttpUrl url,InetAddress address,Family family,boolean repository){NetworkDiagnostics.https(out,url,address,family,repository,route);}
+        };
+        return route.describe()+run(raw,route.dns(),mode,bound);
+    }
     static String run(String raw,Dns resolver)throws IOException{return run(raw,resolver,Mode.FULL,PROBE);}
     static String run(String raw,Dns resolver,Mode mode,Probe probe)throws IOException{
         long started=System.nanoTime();
@@ -46,7 +55,7 @@ final class NetworkDiagnostics {
     private static String inspect(String raw,Dns resolver,Mode mode,Probe probe)throws IOException{
         long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(90);
         StringBuilder out=new StringBuilder();
-        out.append("测试项目 ").append(mode.label).append("\n请求 URL ").append(NetworkTransport.redacted(raw)).append("\n直连 · 系统 DNS · 仅允许经过校验的公网 HTTPS\n");
+        out.append("测试项目 ").append(mode.label).append("\n请求 URL ").append(NetworkTransport.redacted(raw)).append("\n系统默认网络路由（可能经过 VPN）· 系统 DNS · 仅允许经过校验的公网 HTTPS\n");
         out.append("独立诊断：每个地址只测试一次，自动重试 0 次；不修改业务地址健康状态。\n");
         HttpUrl url=Repository.address(raw);
         Repository checkedDns=new Repository(resolver);
@@ -91,19 +100,28 @@ final class NetworkDiagnostics {
         final String label;Family(String s){label=s;}
     }
     static void tcp(StringBuilder out,InetAddress address,Family family){
+        tcp(out,address,family,null);
+    }
+    private static void tcp(StringBuilder out,InetAddress address,Family family,NetworkRoute route){
         long start=System.nanoTime();
-        try(Socket socket=new Socket()){
+        try(Socket socket=route==null?new Socket():route.sockets().createSocket()){
+            if(route!=null)route.check();
             if(!Source.allowed(address))throw new Repository.Blocked();
             socket.connect(new InetSocketAddress(address,443),TCP_TIMEOUT_MS);
+            if(route!=null)route.check();
             out.append(family.label).append(" TCP ").append(address.getHostAddress()).append(" 成功 ")
                 .append(TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-start)).append(" ms\n");
         }catch(IOException e){out.append(family.label).append(" TCP ").append(address.getHostAddress()).append(" 失败：")
             .append(Repository.explain(e)).append(" 耗时 ").append(TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-start)).append(" ms\n");}
     }
     static void tls(StringBuilder out,String host,InetAddress address,Family family){
+        tls(out,host,address,family,null);
+    }
+    private static void tls(StringBuilder out,String host,InetAddress address,Family family,NetworkRoute route){
         long start=System.nanoTime();
         String stage="TCP 连接";
-        try(Socket socket=new Socket()){
+        try(Socket socket=route==null?new Socket():route.sockets().createSocket()){
+            if(route!=null)route.check();
             if(!Source.allowed(address))throw new Repository.Blocked();
             socket.connect(new InetSocketAddress(address,443),TCP_TIMEOUT_MS);
             socket.setSoTimeout(TLS_TIMEOUT_MS);
@@ -114,6 +132,7 @@ final class NetworkDiagnostics {
                 parameters.setEndpointIdentificationAlgorithm("HTTPS");
                 parameters.setServerNames(Collections.singletonList(new SNIHostName(host)));
                 tls.setSSLParameters(parameters);tls.setSoTimeout(TLS_TIMEOUT_MS);tls.startHandshake();
+                if(route!=null)route.check();
                 out.append(family.label).append(" TLS ").append(address.getHostAddress()).append(' ').append(tls.getSession().getProtocol()).append(" ")
                     .append(tls.getSession().getCipherSuite()).append(" 成功 ")
                     .append(TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-start)).append(" ms\n");
@@ -129,6 +148,9 @@ final class NetworkDiagnostics {
         https(out,url,address,family,false);
     }
     static void https(StringBuilder out,HttpUrl url,InetAddress address,Family family,boolean repository){
+        https(out,url,address,family,repository,null);
+    }
+    private static void https(StringBuilder out,HttpUrl url,InetAddress address,Family family,boolean repository,NetworkRoute route){
         if(!Source.allowed(address)){out.append("安全拦截：非公网目标\n");return;}
         Repository trace=new Repository(host->Collections.singletonList(address));
         OkHttpClient client=Source.client.newBuilder()
@@ -137,29 +159,36 @@ final class NetworkDiagnostics {
             .eventListener(trace).followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
             .connectTimeout(TCP_TIMEOUT_MS,TimeUnit.MILLISECONDS).readTimeout(6,TimeUnit.SECONDS)
             .callTimeout(9,TimeUnit.SECONDS).build();
+        if(route!=null)client=route.apply(client);
         Request request=new Request.Builder().url(url).header("User-Agent","QiduReader/0.4 network-diagnostic").build();
         Call call=client.newCall(request);Source.CallGroup group=Source.currentGroup();if(group!=null)group.add(call);
         long started=System.nanoTime();
-        try(Response response=call.execute()){
+        try{
+          if(route!=null)route.check();
+          try(Response response=route==null?call.execute():route.execute(call)){
+            if(route!=null)route.check();
             out.append(family.label).append(" HTTPS HTTP ").append(response.code()).append(" 实际 IP ").append(address.getHostAddress()).append('\n');
             if(response.isRedirect()){out.append("警告 HTTP 重定向：请使用最终同域 HTTPS 地址重测\n");return;}
             if(!response.isSuccessful()||response.body()==null){out.append(Source.httpError(response.code())).append('\n');return;}
             try{
                 if(repository){
                     RuleStream.Result parsed=RuleStream.read(response.body().byteStream());
+                    if(route!=null)route.check();
                     out.append(family.label).append(" JSON 书源仓库下载和解析成功：").append(parsed.total).append(" 条，兼容 ").append(parsed.good.size()).append(" 条\n");
                 }else{
                     int received=0;byte[] bytes=new byte[4096];
                     try(InputStream input=response.body().byteStream()){
                         for(int count;received<65536&&(count=input.read(bytes,0,Math.min(bytes.length,65536-received)))!=-1;)received+=count;
                     }
+                    if(route!=null)route.check();
                     out.append(family.label).append(" HTTPS 传输成功；已接收 ").append(received).append(" 字节（最多检查 64 KiB）。本项不检查书源规则，仓库兼容性请使用书源仓库测试\n");
                 }
             }catch(IOException e){
                 out.append(family.label).append(" 失败阶段 ").append(trace.failureStage()).append("：").append(Repository.explain(e)).append('\n');
             }catch(Exception e){out.append(family.label).append(" 内容解析失败：JSON 格式错误\n");}
+          }
         }catch(IOException|RuntimeException e){
-            out.append(family.label).append(" HTTPS 失败阶段 ").append(trace.failureStage()).append("：").append(Repository.explain(e)).append('\n');
-        }finally{out.append(family.label).append(" HTTPS 耗时 ").append(TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-started)).append(" ms\n");if(group!=null)group.remove(call);client.connectionPool().evictAll();}
+            out.append(family.label).append(" HTTPS 失败阶段 ").append(trace.failureStage()).append("：").append(trace.explainFailure(e)).append('\n');
+        }finally{out.append(family.label).append(" HTTPS 耗时 ").append(TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-started)).append(" ms\n");if(route!=null)route.untrack(call);if(group!=null)group.remove(call);client.connectionPool().evictAll();}
     }
 }

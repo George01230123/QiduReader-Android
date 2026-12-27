@@ -395,7 +395,7 @@ public final class FullMain extends Main {
         diagnose(raw,NetworkDiagnostics.Mode.FULL);
     }
     void diagnose(String raw,NetworkDiagnostics.Mode mode){
-            run(mode.label,()->WifiDiagnostics.describe(getSystemService(android.net.ConnectivityManager.class))+NetworkDiagnostics.run(raw,mode),report->{
+            run(mode.label,()->WifiDiagnostics.describe(getSystemService(android.net.ConnectivityManager.class))+NetworkDiagnostics.run(raw,mode,getSystemService(android.net.ConnectivityManager.class)),report->{
                 LinearLayout result=sheet(mode.label+"结果");
                 int state=NetworkDiagnostics.status(report);
                 TextView status=label(state==2?"● 失败 · 请查看对应阶段":state==1?"● 警告 · 部分项目待确认":"● 正常 · 本次测试完成",15,
@@ -467,6 +467,7 @@ public final class FullMain extends Main {
         run("检查全部书源仓库",()->{
             for(String url:urls){
                 NetworkTransport.checkCancelled();
+                repositoryStatus(url,"检测中","");
                 try{RuleStream.Result result=repository().load(url);success[0]++;repositoryStatus(url,"检查可读取，尚未导入",result.total+" 条，兼容 "+result.good.size()+" 条");}
                 catch(Exception e){NetworkTransport.checkCancelled();failed[0]++;repositoryStatus(url,"失败",Repository.explain(e));}
                 done[0]++;
@@ -487,13 +488,22 @@ public final class FullMain extends Main {
             String status=item.optString("status","");
             String detail=item.optString("detail","");
             if(detail.length()>96)detail=detail.substring(0,96)+"…";
-            return detail.isEmpty()?status:status+" · "+detail;
+            String savedNetwork=item.optString("network","请求网络未记录，请重新检测");
+            long time=item.optLong("time",0);
+            String when=time>0?new java.text.SimpleDateFormat("MM-dd HH:mm:ss",Locale.CHINA).format(new Date(time)):"时间未记录";
+            return status+" · 上次检测 "+when+"\n"+savedNetwork+(detail.isEmpty()?"":"\n"+detail);
         }catch(Exception e){return "";}
     }
     void repositoryStatus(String url,String status,String detail){
         try{
             JSONObject all=new JSONObject(library.db.getString("sourceRepoStatus","{}"));
+            JSONObject previous=all.optJSONObject(url);
+            String network;
+            if(previous!=null&&!status.equals("更新中")&&!status.equals("检测中")&&previous.has("network"))network=previous.optString("network");
+            else try{network=NetworkRoute.capture(getSystemService(android.net.ConnectivityManager.class)).describe().split("\n")[0];}
+            catch(Exception unavailable){network="请求网络：不可用";}
             JSONObject item=new JSONObject().put("status",status).put("detail",detail==null?"":detail).put("time",System.currentTimeMillis());
+            item.put("network",network);
             all.put(url,item);library.db.edit().putString("sourceRepoStatus",all.toString()).apply();
         }catch(Exception ignored){}
     }

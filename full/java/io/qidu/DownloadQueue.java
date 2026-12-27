@@ -166,15 +166,11 @@ final class DownloadQueue implements AutoCloseable {
     static boolean transientError(Exception error){
         if(error instanceof Source.Invalid)
             return message(error).matches("(?s).*HTTP (408|429|5[0-9]{2}).*");
+        if(error instanceof SSLException)return NetworkTransport.retryable((SSLException)error);
         return error instanceof IOException&&!(error instanceof SSLException)&&!(error instanceof Repository.Blocked);
     }
     static String message(Exception error){
-        String value=error instanceof Source.Invalid?error.getMessage():
-            error instanceof SSLException?"TLS 连接失败，请检查证书":
-            error instanceof Repository.Blocked?"网站地址被公网安全策略拦截":
-            error instanceof java.net.UnknownHostException?"域名解析失败":
-            error instanceof java.net.SocketTimeoutException?"网络请求超时":
-            error instanceof IOException?Repository.explain(error):error.getMessage();
+        String value=error instanceof IOException?Repository.explain(error):error.getMessage();
         if(value==null||value.trim().isEmpty())value="章节下载失败";
         return value.substring(0,Math.min(240,value.length()));
     }

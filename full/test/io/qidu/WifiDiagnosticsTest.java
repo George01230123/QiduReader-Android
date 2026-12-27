@@ -17,6 +17,11 @@ import static org.robolectric.Shadows.shadowOf;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk=34)
 public class WifiDiagnosticsTest {
+    @Test public void noHttpProxyDoesNotClaimVpnIsBypassed(){
+        String report=WifiDiagnostics.describe(RuntimeEnvironment.getApplication().getSystemService(ConnectivityManager.class));
+        assertTrue(report,report.contains("不表示绕过 VPN"));
+        assertFalse(report,report.contains("直连（NO_PROXY）"));
+    }
     @Test public void missingConnectivityServiceDoesNotClaimWifiOrDnsSuccess(){
         String report=WifiDiagnostics.describe(null);
         assertTrue(report.contains("网络信息不可用"));

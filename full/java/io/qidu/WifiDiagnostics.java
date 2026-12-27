@@ -56,9 +56,9 @@ final class WifiDiagnostics {
         }catch(SecurityException e){out.append("网络信息不可用：系统拒绝读取网络状态\n");}
         catch(RuntimeException e){out.append("网络信息部分不可用：系统未提供完整状态\n");}
         appendJavaProxy(out);
-        out.append("应用 DNS：Android 系统 DNS；应用不缓存解析结果。系统及路由器缓存可能仍存在。\n");
-        out.append("应用连接代理：").append(Proxy.NO_PROXY.equals(Source.client.proxy())?"直连（NO_PROXY），不使用上述 HTTP/SOCKS 代理":"由应用网络策略管理").append('\n');
-        out.append("若目标返回 198.18.0.10 或其他保留地址，将停止连接。请检查私人 DNS、Wi-Fi 路由器 DNS 和网络 DNS 映射；此快照不能确定由哪个设备改写解析。\n");
+        out.append("应用 DNS：按请求绑定当前默认网络的系统 DNS；应用不缓存解析结果。系统及路由器缓存可能仍存在。\n");
+        out.append("应用连接代理：").append(Proxy.NO_PROXY.equals(Source.client.proxy())?"未配置 HTTP/SOCKS 代理；不表示绕过 VPN，仍遵循默认网络路由":"由应用网络策略管理").append('\n');
+        out.append("若目标返回 198.18.0.0/15 或其他保留地址，将停止连接。请检查 VPN Fake-IP 模式、私人 DNS、Wi-Fi 路由器 DNS 和网络 DNS 映射；此快照不能确定由哪个设备改写解析。\n");
         return out.toString();
     }
     private static void appendLink(StringBuilder out,LinkProperties link){

@@ -72,4 +72,12 @@ public class NetworkDiagnosticsUiTest {
         assertEquals("返回目录",dialog.getButton(android.content.DialogInterface.BUTTON_NEGATIVE).getText().toString());
         assertSame(c,main.currentBook);
     }
+    @Test public void savedRepositoryFailureIsClearlyAHistoricalNetworkResult(){
+        String url="https://cdn.jsdelivr.net/gh/tickmao/Novel@master/sources/legado/full.json";
+        main.repositoryStatus(url,"失败","DNS 地址 198.18.0.97 被拦截");
+        String status=main.repositoryStatus(url);
+        assertTrue(status,status.contains("上次检测"));
+        assertTrue(status,status.contains("请求网络"));
+        assertTrue(status,status.contains("198.18.0.97"));
+    }
 }

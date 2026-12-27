@@ -33,14 +33,20 @@ final class NetworkTransport {
             &&(e instanceof SocketException||e instanceof SocketTimeoutException||e instanceof EOFException);
     }
     static <T>T get(OkHttpClient base,HttpUrl initial,Repository trace,Reader<T> reader)throws Exception{
+        return get(base,initial,trace,reader,null);
+    }
+    static <T>T get(OkHttpClient base,HttpUrl initial,Repository trace,Reader<T> reader,NetworkRoute route)throws Exception{
+        if(route!=null){route.check();base=route.apply(base);}
         HttpUrl url=initial;
         long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(90);
         for(int hop=0;;hop++){
             checkCancelled();
-            List<InetAddress> addresses=AddressHealth.order(url.host(),trace.lookup(url.host()));
+            if(route!=null)route.check();
+            List<InetAddress> addresses=AddressHealth.order(url.host(),route!=null&&route.bound()?trace.lookup(url.host(),route.dns()):trace.lookup(url.host()));
             int index=0, repeated=0;
             for(;;){
                 checkCancelled();
+                if(route!=null)route.check();
                 if(System.nanoTime()>=deadline)throw new SocketTimeoutException("请求总时限已到");
                 InetAddress selected=addresses.get(index);
                 final String host=url.host();
@@ -56,7 +62,8 @@ final class NetworkTransport {
                     .header("Referer",initial.newBuilder().encodedPath("/").query(null).fragment(null).build().toString()).build();
                 Call call=http.newCall(request);Source.CallGroup group=Source.currentGroup();if(group!=null)group.add(call);
                 trace.note("地址尝试 "+(index+1)+"/"+addresses.size()+" "+selected.getHostAddress());
-                try(Response response=call.execute()){
+                try(Response response=route==null?call.execute():route.execute(call)){
+                    if(route!=null)route.check();
                     AddressHealth.success(host,selected);
                     if(response.isRedirect()){
                         url=Repository.redirect(url,response.header("Location"),hop);
@@ -70,8 +77,11 @@ final class NetworkTransport {
                     }
                     if(!response.isSuccessful()||response.body()==null)throw new Source.Invalid(Source.httpError(response.code()));
                     trace.parsing();
-                    return reader.read(response);
+                    T result=reader.read(response);
+                    if(route!=null)route.check();
+                    return result;
                 }catch(IOException e){
+                    if(route!=null)route.check();
                     if(call.isCanceled()||!retryable(e))throw e;
                     if(index+1<addresses.size()){
                         index++;trace.note("地址失败于 "+trace.failureStage()+"，切换下一合规地址");continue;
@@ -80,8 +90,9 @@ final class NetworkTransport {
                     repeated++;index=0;
                     trace.note("已尝试全部地址；有限重试 "+repeated+"/2");
                     try{Thread.sleep(250L<<repeated);}catch(InterruptedException interrupted){Thread.currentThread().interrupt();throw new InterruptedIOException("已取消");}
-                    addresses=AddressHealth.order(url.host(),trace.lookup(url.host()));
-                }finally{if(group!=null)group.remove(call);http.connectionPool().evictAll();}
+                    if(route!=null)route.check();
+                    addresses=AddressHealth.order(url.host(),route!=null&&route.bound()?trace.lookup(url.host(),route.dns()):trace.lookup(url.host()));
+                }finally{if(route!=null)route.untrack(call);if(group!=null)group.remove(call);http.connectionPool().evictAll();}
             }
         }
     }

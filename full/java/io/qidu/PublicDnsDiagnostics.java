@@ -18,13 +18,15 @@ final class PublicDnsDiagnostics {
         try{
             if(hostname==null||!hostname.matches("[a-zA-Z0-9.-]+"))throw new Source.Invalid("诊断域名无效");
             String host=Source.url("https://"+hostname+"/",null).host();
-            Repository resolver=new Repository(Dns.SYSTEM);
+            NetworkRoute route=NetworkRoute.capture(NetworkRoute.applicationConnectivity);out.append(route.describe());
+            Repository resolver=new Repository(route.dns());
             OkHttpClient client=Source.client.newBuilder().dns(h->{
                 if(!h.equals("dns.google"))throw new UnknownHostException("公共 DNS 目标改变");
                 return resolver.lookup(h);
             }).connectionPool(new ConnectionPool(0,1,TimeUnit.SECONDS))
                 .retryOnConnectionFailure(false).followRedirects(false).followSslRedirects(false)
                 .connectTimeout(3,TimeUnit.SECONDS).readTimeout(3,TimeUnit.SECONDS).callTimeout(5,TimeUnit.SECONDS).build();
+            client=route.apply(client);
             try{
                 for(int type:new int[]{1,28}){
                     NetworkTransport.checkCancelled();
@@ -35,13 +37,15 @@ final class PublicDnsDiagnostics {
                     Call call=client.newCall(new Request.Builder().url(url).header("Accept","application/dns-json")
                         .header("User-Agent","QiduReader/0.4 network-diagnostic").build());
                     Source.CallGroup group=Source.currentGroup();if(group!=null)group.add(call);
-                    try(Response response=call.execute()){
+                    try(Response response=route.execute(call)){
+                        route.check();
                         if(!response.isSuccessful()||response.body()==null)out.append(label).append(" 查询失败：").append(Source.httpError(response.code())).append('\n');
-                        else out.append(parse(NetworkTransport.text(response,65536),type));
+                        else {String result=parse(NetworkTransport.text(response,65536),type);route.check();out.append(result);}
                     }catch(IOException e){
                         NetworkTransport.checkCancelled();
                         out.append(label).append(" 查询失败：").append(Repository.explain(e)).append('\n');
                     }finally{
+                        route.untrack(call);
                         if(group!=null)group.remove(call);
                         out.append(label).append(" 对照查询耗时 ").append(TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-start)).append(" ms\n");
                     }

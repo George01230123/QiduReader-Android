@@ -20,6 +20,18 @@ import org.robolectric.RuntimeEnvironment;
 
 @RunWith(RobolectricTestRunner.class)
 public class DownloadQueueTest {
+    @Test public void queueKeepsTlsResetAndNetworkChangeExplanations(){
+        javax.net.ssl.SSLHandshakeException reset=new javax.net.ssl.SSLHandshakeException("Connection reset");
+        reset.initCause(new java.net.SocketException("Connection reset"));
+        assertTrue(DownloadQueue.message(reset),DownloadQueue.message(reset).contains("Connection reset"));
+        assertTrue(DownloadQueue.message(new NetworkRoute.Changed()).contains("网络已切换"));
+    }
+    @Test public void queueRetriesWrappedTransportResetButNeverCertificateFailure(){
+        javax.net.ssl.SSLHandshakeException reset=new javax.net.ssl.SSLHandshakeException("Connection reset");
+        reset.initCause(new java.net.SocketException("Connection reset"));assertTrue(DownloadQueue.transientError(reset));
+        javax.net.ssl.SSLHandshakeException certificate=new javax.net.ssl.SSLHandshakeException("invalid certificate");
+        certificate.initCause(new java.security.cert.CertificateException("untrusted"));assertFalse(DownloadQueue.transientError(certificate));
+    }
     Context context;
     Library library;
     DownloadQueue queue;

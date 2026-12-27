@@ -126,8 +126,12 @@ final class Source {
     static String download(OkHttpClient http,HttpUrl u,int max)throws IOException{
         Repository trace=new Repository(http.dns()==checkedSystemDns?Dns.SYSTEM:http.dns());
         trace.note("请求 URL "+NetworkTransport.redacted(u.toString()));
-        try{return NetworkTransport.get(http,u,trace,r->NetworkTransport.text(r,max));}
-        catch(IOException e){e.addSuppressed(new Repository.Failure(Repository.explain(e),trace.diagnosticTrace(),null));throw e;}
+        try{
+            NetworkRoute route=http.dns()==checkedSystemDns?NetworkRoute.capture(NetworkRoute.applicationConnectivity):null;
+            if(route!=null)trace.note(route.describe());
+            return NetworkTransport.get(http,u,trace,r->NetworkTransport.text(r,max),route);
+        }
+        catch(IOException e){e.addSuppressed(new Repository.Failure(trace.explainFailure(e),trace.diagnosticTrace(),null));throw e;}
         catch(Exception e){throw new IOException("页面读取失败",e);}
     }
     static final class Rule {
