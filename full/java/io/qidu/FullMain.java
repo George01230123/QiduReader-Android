@@ -395,7 +395,7 @@ public final class FullMain extends Main {
                 weight(row,button(mode.label,()->diagnose(address.getText().toString().trim(),mode)));
             }
         }
-        l.addView(label("IPv4/IPv6 测试会分别检查该协议族的每个合规地址。HTTPS 测试只检查传输，书源仓库测试另外检查 JSON 规则兼容性。",13,muted));
+        l.addView(label("IPv4/IPv6 测试分别检查合规地址。TLS 1.2 / 1.3 可单独对比，不会自动修改业务设置；设备未启用的版本会报告原因。HTTPS 测试检查完整传输，书源仓库测试另查 JSON 规则。",13,muted));
         displaySheet(l);
     }
     void diagnose(String raw){

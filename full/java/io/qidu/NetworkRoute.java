@@ -12,8 +12,9 @@ final class NetworkRoute {
     static volatile ConnectivityManager applicationConnectivity;
     private static final java.util.concurrent.atomic.AtomicLong generation=new java.util.concurrent.atomic.AtomicLong();
     private static final Set<Call> activeCalls=java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private static final Set<Socket> activeSockets=java.util.concurrent.ConcurrentHashMap.newKeySet();
     private final long revision=generation.get();
-    static void invalidate(){generation.incrementAndGet();for(Call call:activeCalls)call.cancel();}
+    static void invalidate(){generation.incrementAndGet();for(Call call:activeCalls)call.cancel();for(Socket socket:activeSockets)try{socket.close();}catch(java.io.IOException ignored){}}
     static final class Changed extends UnknownHostException {
         Changed(){super("网络已切换，请重新检测或重试；不会沿用上一网络的 DNS 地址");}
     }
@@ -48,6 +49,12 @@ final class NetworkRoute {
         try{check();}catch(Changed changed){activeCalls.remove(call);call.cancel();throw changed;}
     }
     void untrack(Call call){activeCalls.remove(call);}
+    void track(Socket socket)throws Changed {
+        if(!bound())return;
+        check();activeSockets.add(socket);
+        try{check();}catch(Changed changed){activeSockets.remove(socket);try{socket.close();}catch(java.io.IOException ignored){}throw changed;}
+    }
+    void untrack(Socket socket){activeSockets.remove(socket);}
     Response execute(Call call)throws java.io.IOException {track(call);return call.execute();}
     Dns dns(){return host->{
         check();List<InetAddress> addresses=network==null?Dns.SYSTEM.lookup(host):Arrays.asList(network.getAllByName(host));

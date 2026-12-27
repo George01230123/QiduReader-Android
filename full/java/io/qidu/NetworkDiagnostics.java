@@ -14,24 +14,42 @@ final class NetworkDiagnostics {
     static final int MAX_PER_FAMILY=4, TCP_TIMEOUT_MS=3000, TLS_TIMEOUT_MS=3500;
     enum Mode {
         DNS("DNS 测试"),IPV4("IPv4 测试"),IPV6("IPv6 测试"),TCP("TCP 测试"),TLS("TLS 测试"),
-        HTTPS("HTTPS 测试"),REPOSITORY("书源仓库测试"),FULL("完整网络诊断");
+        TLS12("TLS 1.2 测试"),TLS13("TLS 1.3 测试"),HTTPS("HTTPS 测试"),REPOSITORY("书源仓库测试"),FULL("完整网络诊断");
         final String label;Mode(String label){this.label=label;}
     }
     interface Probe {
         void tcp(StringBuilder out,InetAddress address,Family family);
         void tls(StringBuilder out,String host,InetAddress address,Family family);
+        default void tlsVersion(StringBuilder out,String host,InetAddress address,Family family,String version){tls(out,host,address,family);}
         void https(StringBuilder out,HttpUrl url,InetAddress address,Family family,boolean repository);
     }
     private static final Probe PROBE=new Probe(){
         public void tcp(StringBuilder out,InetAddress address,Family family){NetworkDiagnostics.tcp(out,address,family);}
         public void tls(StringBuilder out,String host,InetAddress address,Family family){NetworkDiagnostics.tls(out,host,address,family);}
+        public void tlsVersion(StringBuilder out,String host,InetAddress address,Family family,String version){NetworkDiagnostics.tls(out,host,address,family,null,version);}
         public void https(StringBuilder out,HttpUrl url,InetAddress address,Family family,boolean repository){NetworkDiagnostics.https(out,url,address,family,repository);}
     };
     private NetworkDiagnostics(){}
+    private static String explainProbe(Exception error,String stage,NetworkRoute route){
+        if(route!=null)try{route.check();}catch(NetworkRoute.Changed changed){return Repository.explain(changed);}
+        Source.CallGroup group=Source.currentGroup();
+        if(Thread.currentThread().isInterrupted()||group!=null&&group.isCancelled())return "请求已取消。";
+        return stage.equals("TLS 握手")?TlsFailures.handshake(error):Repository.explain(error);
+    }
+    private static final class ProbeSocket implements Closeable {
+        final Socket socket;final NetworkRoute route;final Source.CallGroup group;
+        ProbeSocket(NetworkRoute route)throws IOException{
+            this.route=route;group=Source.currentGroup();NetworkTransport.checkCancelled();
+            socket=route==null?new Socket():route.sockets().createSocket();
+            try{if(group!=null)group.add(socket);if(route!=null)route.track(socket);NetworkTransport.checkCancelled();}
+            catch(IOException|RuntimeException error){close();throw error;}
+        }
+        public void close()throws IOException{if(group!=null)group.remove(socket);if(route!=null)route.untrack(socket);socket.close();}
+    }
     static int status(String report){
         for(String line:report.split("\\r?\\n")){
             if(line.contains("失败：")||line.contains("失败阶段")||line.startsWith("安全拦截：")
-                ||line.matches("IPv[46](?:-mapped IPv6)? .* 安全拦截.*")||line.startsWith("HTTP "))return 2;
+                ||line.matches("IPv[46](?:-mapped IPv6)? .* 安全拦截.*")||line.matches("HTTP (?:[45][0-9]{2}.*|请求失败.*)"))return 2;
         }
         return report.contains("警告")||report.contains("没有可测试")?1:0;
     }
@@ -42,6 +60,7 @@ final class NetworkDiagnostics {
         Probe bound=new Probe(){
             public void tcp(StringBuilder out,InetAddress address,Family family){NetworkDiagnostics.tcp(out,address,family,route);}
             public void tls(StringBuilder out,String host,InetAddress address,Family family){NetworkDiagnostics.tls(out,host,address,family,route);}
+            public void tlsVersion(StringBuilder out,String host,InetAddress address,Family family,String version){NetworkDiagnostics.tls(out,host,address,family,route,version);}
             public void https(StringBuilder out,HttpUrl url,InetAddress address,Family family,boolean repository){NetworkDiagnostics.https(out,url,address,family,repository,route);}
         };
         return route.describe()+run(raw,route.dns(),mode,bound);
@@ -58,6 +77,8 @@ final class NetworkDiagnostics {
         out.append("测试项目 ").append(mode.label).append("\n请求 URL ").append(NetworkTransport.redacted(raw)).append("\n系统默认网络路由（可能经过 VPN）· 系统 DNS · 仅允许经过校验的公网 HTTPS\n");
         out.append("独立诊断：每个地址只测试一次，自动重试 0 次；不修改业务地址健康状态。\n");
         HttpUrl url=Repository.address(raw);
+        out.append(TlsPolicy.describe(Source.client,url.host()));
+        out.append("TLS 分项只检测握手，不发送 HTTP；HTTPS 测试使用业务客户端的平台扩展与 HTTP/1.1。分项结果不自动修改业务 TLS 策略。\n");
         Repository checkedDns=new Repository(resolver);
         List<InetAddress> safe;
             try{safe=checkedDns.lookup(url.host());}
@@ -88,6 +109,7 @@ final class NetworkDiagnostics {
                     if(all||mode==Mode.TCP)probe.tcp(out,address,family);
                     NetworkTransport.checkCancelled();
                     if(all||mode==Mode.TLS)probe.tls(out,url.host(),address,family);
+                    if(mode==Mode.TLS12||mode==Mode.TLS13)probe.tlsVersion(out,url.host(),address,family,mode==Mode.TLS12?"TLSv1.2":"TLSv1.3");
                     NetworkTransport.checkCancelled();
                     if(all||mode==Mode.HTTPS||mode==Mode.REPOSITORY)probe.https(out,url,address,family,mode==Mode.REPOSITORY);
                 }
@@ -104,7 +126,8 @@ final class NetworkDiagnostics {
     }
     private static void tcp(StringBuilder out,InetAddress address,Family family,NetworkRoute route){
         long start=System.nanoTime();
-        try(Socket socket=route==null?new Socket():route.sockets().createSocket()){
+        try(ProbeSocket probe=new ProbeSocket(route)){
+            Socket socket=probe.socket;
             if(route!=null)route.check();
             if(!Source.allowed(address))throw new Repository.Blocked();
             socket.connect(new InetSocketAddress(address,443),TCP_TIMEOUT_MS);
@@ -112,33 +135,37 @@ final class NetworkDiagnostics {
             out.append(family.label).append(" TCP ").append(address.getHostAddress()).append(" 成功 ")
                 .append(TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-start)).append(" ms\n");
         }catch(IOException e){out.append(family.label).append(" TCP ").append(address.getHostAddress()).append(" 失败：")
-            .append(Repository.explain(e)).append(" 耗时 ").append(TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-start)).append(" ms\n");}
+            .append(explainProbe(e,"TCP 连接",route)).append(" 耗时 ").append(TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-start)).append(" ms\n");}
     }
     static void tls(StringBuilder out,String host,InetAddress address,Family family){
         tls(out,host,address,family,null);
     }
     private static void tls(StringBuilder out,String host,InetAddress address,Family family,NetworkRoute route){
+        tls(out,host,address,family,route,null);
+    }
+    private static void tls(StringBuilder out,String host,InetAddress address,Family family,NetworkRoute route,String version){
         long start=System.nanoTime();
         String stage="TCP 连接";
-        try(Socket socket=route==null?new Socket():route.sockets().createSocket()){
+        try(ProbeSocket probe=new ProbeSocket(route)){
+            Socket socket=probe.socket;
             if(route!=null)route.check();
             if(!Source.allowed(address))throw new Repository.Blocked();
             socket.connect(new InetSocketAddress(address,443),TCP_TIMEOUT_MS);
             socket.setSoTimeout(TLS_TIMEOUT_MS);
             stage="TLS 握手";
-            SSLSocket tls=(SSLSocket)((SSLSocketFactory)SSLSocketFactory.getDefault()).createSocket(socket,host,443,true);
+            SSLSocket tls=(SSLSocket)Source.client.sslSocketFactory().createSocket(socket,host,443,true);
             try{
-                SSLParameters parameters=tls.getSSLParameters();
-                parameters.setEndpointIdentificationAlgorithm("HTTPS");
-                parameters.setServerNames(Collections.singletonList(new SNIHostName(host)));
-                tls.setSSLParameters(parameters);tls.setSoTimeout(TLS_TIMEOUT_MS);tls.startHandshake();
+                TlsPolicy.configure(tls,host,version);
+                out.append("TLS 本次提供版本 ").append(Arrays.toString(tls.getEnabledProtocols())).append("；SNI ").append(host).append("；密码套件数 ").append(tls.getEnabledCipherSuites().length).append('\n');
+                tls.setSoTimeout(TLS_TIMEOUT_MS);tls.startHandshake();
+                if(!Source.client.hostnameVerifier().verify(host,tls.getSession()))throw new SSLPeerUnverifiedException("Hostname not verified");
                 if(route!=null)route.check();
                 out.append(family.label).append(" TLS ").append(address.getHostAddress()).append(' ').append(tls.getSession().getProtocol()).append(" ")
                     .append(tls.getSession().getCipherSuite()).append(" 成功 ")
                     .append(TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-start)).append(" ms\n");
             }finally{tls.close();}
         }catch(IOException|RuntimeException e){out.append(family.label).append(" TLS ").append(address.getHostAddress()).append(" 失败：")
-            .append("失败阶段 ").append(stage).append(' ').append(Repository.explain(e)).append(" 耗时 ").append(TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-start)).append(" ms\n");}
+            .append("失败阶段 ").append(stage).append(' ').append(explainProbe(e,stage,route)).append(" 耗时 ").append(TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-start)).append(" ms\n");}
     }
     static String parseJson(String body)throws Exception{
         RuleStream.Result parsed=RuleStream.read(new ByteArrayInputStream(body.getBytes(StandardCharsets.UTF_8)));

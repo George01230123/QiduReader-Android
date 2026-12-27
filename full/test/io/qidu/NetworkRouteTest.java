@@ -16,6 +16,16 @@ import static org.robolectric.Shadows.shadowOf;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk=34,shadows=NetworkRouteTest.RouteNetwork.class)
 public class NetworkRouteTest {
+    @Test public void networkSwitchAlsoClosesRawDiagnosticSockets()throws Exception{
+        NetworkRoute route=NetworkRoute.capture(manager);java.net.Socket socket=new java.net.Socket();
+        try{route.track(socket);NetworkRoute.invalidate();assertTrue(socket.isClosed());}
+        finally{route.untrack(socket);socket.close();}
+    }
+    @Test public void cancellationAlsoClosesRawDiagnosticSockets()throws Exception{
+        Source.CallGroup group=new Source.CallGroup();java.net.Socket socket=new java.net.Socket();
+        try{group.add(socket);group.cancel();assertTrue(socket.isClosed());}
+        finally{group.remove(socket);socket.close();}
+    }
     @Implements(Network.class) public static class RouteNetwork {
         static int dnsCalls;static String answer="8.8.8.8";static Runnable onLookup;
         static final SocketFactory sockets=SocketFactory.getDefault();

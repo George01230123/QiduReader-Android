@@ -7,7 +7,21 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class NetworkDiagnosticsTest {
+    @Test public void versionModesOnlyProbeTheirRequestedModernVersion()throws Exception{
+        List<String> versions=new ArrayList<>();
+        NetworkDiagnostics.Probe probe=new NetworkDiagnostics.Probe(){
+            public void tcp(StringBuilder o,InetAddress a,NetworkDiagnostics.Family f){fail("not a TCP-only test");}
+            public void tls(StringBuilder o,String h,InetAddress a,NetworkDiagnostics.Family f){fail("must specify version");}
+            public void https(StringBuilder o,okhttp3.HttpUrl u,InetAddress a,NetworkDiagnostics.Family f,boolean r){fail("must not send HTTP");}
+            public void tlsVersion(StringBuilder o,String h,InetAddress a,NetworkDiagnostics.Family f,String version){versions.add(version);}
+        };
+        for(NetworkDiagnostics.Mode mode:new NetworkDiagnostics.Mode[]{NetworkDiagnostics.Mode.TLS12,NetworkDiagnostics.Mode.TLS13})
+            NetworkDiagnostics.run("https://example.org/",h->Collections.singletonList(InetAddress.getByName("8.8.8.8")),mode,probe);
+        assertEquals(Arrays.asList("TLSv1.2","TLSv1.3"),versions);
+    }
     @Test public void statusDoesNotTreatSecurityPolicyAdviceAsActualFailure(){
+        assertEquals(0,NetworkDiagnostics.status("HTTP 协议 [http/1.1]；证书链和域名验证开启\nIPv4 HTTPS HTTP 200\n"));
+        assertEquals(2,NetworkDiagnostics.status("HTTP 403：服务器拒绝访问\n"));
         assertEquals(0,NetworkDiagnostics.status("独立诊断：自动重试 0 次\nHTTPS 正文接收成功\n若返回保留地址将安全拦截"));
         assertEquals(2,NetworkDiagnostics.status("IPv4 198.18.0.10 安全拦截\n"));
         assertEquals(2,NetworkDiagnostics.status("IPv6 TLS 2606:4700::1111 失败：TLS 握手失败\n"));

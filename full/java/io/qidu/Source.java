@@ -26,11 +26,15 @@ final class Source {
         CallGroup(boolean externalRetries){this.externalRetries=externalRetries;}
         boolean handlesRetries(){return externalRetries;}
         private final Set<Call> calls=ConcurrentHashMap.newKeySet();
+        private final Set<Socket> sockets=ConcurrentHashMap.newKeySet();
         private final AtomicBoolean cancelled=new AtomicBoolean();
         void add(Call call){if(cancelled.get()){call.cancel();return;}calls.add(call);if(cancelled.get()&&calls.remove(call))call.cancel();}
         void remove(Call call){calls.remove(call);}
+        void add(Socket socket){if(cancelled.get()){close(socket);return;}sockets.add(socket);if(cancelled.get()&&sockets.remove(socket))close(socket);}
+        void remove(Socket socket){sockets.remove(socket);}
+        private void close(Socket socket){try{socket.close();}catch(IOException ignored){}}
         boolean isCancelled(){return cancelled.get();}
-        void cancel(){if(cancelled.compareAndSet(false,true)){for(Call call:calls)call.cancel();calls.clear();}}
+        void cancel(){if(cancelled.compareAndSet(false,true)){for(Call call:calls)call.cancel();calls.clear();for(Socket socket:sockets)close(socket);sockets.clear();}}
     }
     static void enterCallGroup(CallGroup group){CALL_GROUP.set(group);}
     static void leaveCallGroup(CallGroup group){if(CALL_GROUP.get()==group)CALL_GROUP.remove();}
@@ -98,6 +102,7 @@ final class Source {
     static final OkHttpClient client=new OkHttpClient.Builder()
         .cookieJar(new SessionCookies())
         .proxy(Proxy.NO_PROXY).dns(checkedSystemDns).protocols(Collections.singletonList(Protocol.HTTP_1_1))
+        .connectionSpecs(Collections.singletonList(TlsPolicy.MODERN))
         .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(true)
         .callTimeout(14,TimeUnit.SECONDS).connectTimeout(6,TimeUnit.SECONDS).readTimeout(10,TimeUnit.SECONDS).build();
 

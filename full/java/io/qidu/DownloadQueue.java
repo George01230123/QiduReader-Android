@@ -164,6 +164,7 @@ final class DownloadQueue implements AutoCloseable {
         }
     }
     static boolean transientError(Exception error){
+        if(TlsFailures.certificate(error)!=null||TlsFailures.negotiation(error)!=null)return false;
         if(error instanceof Source.Invalid)
             return message(error).matches("(?s).*HTTP (408|429|5[0-9]{2}).*");
         if(error instanceof SSLException)return NetworkTransport.retryable((SSLException)error);

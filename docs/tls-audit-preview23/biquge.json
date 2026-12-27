@@ -1,0 +1,46 @@
+{
+  "environment": "Developer JVM; not Android/Mate50; system DNS; direct app HTTP policy; OS/VPN routing unchanged",
+  "java": "21.0.12.1",
+  "os": "Windows 11",
+  "startedAt": "2026-12-27T12:04:20.055412600Z",
+  "classificationRecomputedAt": "2026-12-27T12:06:49.393275700Z",
+  "runs": [
+    {
+      "mode": "DNS",
+      "report": "测试项目 DNS 测试\n请求 URL https://www.biquge7.xyz/\n系统默认网络路由（可能经过 VPN）· 系统 DNS · 仅允许经过校验的公网 HTTPS\n独立诊断：每个地址只测试一次，自动重试 0 次；不修改业务地址健康状态。\nTLS 策略 [ConnectionSpec(cipherSuites=[TLS_AES_128_GCM_SHA256, TLS_AES_256_GCM_SHA384, TLS_CHACHA20_POLY1305_SHA256, TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256, TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256, TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384, TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384, TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256, TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256, TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA, TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA, TLS_RSA_WITH_AES_128_GCM_SHA256, TLS_RSA_WITH_AES_256_GCM_SHA384, TLS_RSA_WITH_AES_128_CBC_SHA, TLS_RSA_WITH_AES_256_CBC_SHA], tlsVersions=[TLS_1_3, TLS_1_2], supportsTlsExtensions=true)]\nSNI 目标域名 www.biquge7.xyz；使用域名 URL，连接 IP 单独固定\nTLS 实现 sun.security.ssl.SSLSocketFactoryImpl\nHTTP 协议 [http/1.1]；证书链和域名验证开启；不进行弱协议回退\n设备时间（UTC） 2026-12-27T12:04:20.064413Z\nTLS 分项只检测握手，不发送 HTTP；HTTPS 测试使用业务客户端的平台扩展与 HTTP/1.1。分项结果不自动修改业务 TLS 策略。\nDNS www.biquge7.xyz\nDNS 耗时 13 ms\nDNS 失败：DNS 解析失败，请检查域名、网络和私人 DNS 设置。 [UnknownHostException]\n请求总耗时 14 ms\n",
+      "startedAt": "2026-12-27T12:04:20.062412900Z",
+      "statusAtCapture": 2,
+      "status": 2
+    },
+    {
+      "mode": "TLS",
+      "report": "测试项目 TLS 测试\n请求 URL https://www.biquge7.xyz/\n系统默认网络路由（可能经过 VPN）· 系统 DNS · 仅允许经过校验的公网 HTTPS\n独立诊断：每个地址只测试一次，自动重试 0 次；不修改业务地址健康状态。\nTLS 策略 [ConnectionSpec(cipherSuites=[TLS_AES_128_GCM_SHA256, TLS_AES_256_GCM_SHA384, TLS_CHACHA20_POLY1305_SHA256, TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256, TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256, TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384, TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384, TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256, TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256, TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA, TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA, TLS_RSA_WITH_AES_128_GCM_SHA256, TLS_RSA_WITH_AES_256_GCM_SHA384, TLS_RSA_WITH_AES_128_CBC_SHA, TLS_RSA_WITH_AES_256_CBC_SHA], tlsVersions=[TLS_1_3, TLS_1_2], supportsTlsExtensions=true)]\nSNI 目标域名 www.biquge7.xyz；使用域名 URL，连接 IP 单独固定\nTLS 实现 sun.security.ssl.SSLSocketFactoryImpl\nHTTP 协议 [http/1.1]；证书链和域名验证开启；不进行弱协议回退\n设备时间（UTC） 2026-12-27T12:04:20.083279500Z\nTLS 分项只检测握手，不发送 HTTP；HTTPS 测试使用业务客户端的平台扩展与 HTTP/1.1。分项结果不自动修改业务 TLS 策略。\nDNS www.biquge7.xyz\nDNS 耗时 0 ms\nDNS 失败：DNS 解析失败，请检查域名、网络和私人 DNS 设置。 [UnknownHostException]\n请求总耗时 0 ms\n",
+      "startedAt": "2026-12-27T12:04:20.083279500Z",
+      "statusAtCapture": 2,
+      "status": 2
+    },
+    {
+      "mode": "TLS12",
+      "report": "测试项目 TLS 1.2 测试\n请求 URL https://www.biquge7.xyz/\n系统默认网络路由（可能经过 VPN）· 系统 DNS · 仅允许经过校验的公网 HTTPS\n独立诊断：每个地址只测试一次，自动重试 0 次；不修改业务地址健康状态。\nTLS 策略 [ConnectionSpec(cipherSuites=[TLS_AES_128_GCM_SHA256, TLS_AES_256_GCM_SHA384, TLS_CHACHA20_POLY1305_SHA256, TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256, TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256, TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384, TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384, TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256, TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256, TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA, TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA, TLS_RSA_WITH_AES_128_GCM_SHA256, TLS_RSA_WITH_AES_256_GCM_SHA384, TLS_RSA_WITH_AES_128_CBC_SHA, TLS_RSA_WITH_AES_256_CBC_SHA], tlsVersions=[TLS_1_3, TLS_1_2], supportsTlsExtensions=true)]\nSNI 目标域名 www.biquge7.xyz；使用域名 URL，连接 IP 单独固定\nTLS 实现 sun.security.ssl.SSLSocketFactoryImpl\nHTTP 协议 [http/1.1]；证书链和域名验证开启；不进行弱协议回退\n设备时间（UTC） 2026-12-27T12:04:20.084279200Z\nTLS 分项只检测握手，不发送 HTTP；HTTPS 测试使用业务客户端的平台扩展与 HTTP/1.1。分项结果不自动修改业务 TLS 策略。\nDNS www.biquge7.xyz\nDNS 耗时 0 ms\nDNS 失败：DNS 解析失败，请检查域名、网络和私人 DNS 设置。 [UnknownHostException]\n请求总耗时 0 ms\n",
+      "startedAt": "2026-12-27T12:04:20.084279200Z",
+      "statusAtCapture": 2,
+      "status": 2
+    },
+    {
+      "mode": "TLS13",
+      "report": "测试项目 TLS 1.3 测试\n请求 URL https://www.biquge7.xyz/\n系统默认网络路由（可能经过 VPN）· 系统 DNS · 仅允许经过校验的公网 HTTPS\n独立诊断：每个地址只测试一次，自动重试 0 次；不修改业务地址健康状态。\nTLS 策略 [ConnectionSpec(cipherSuites=[TLS_AES_128_GCM_SHA256, TLS_AES_256_GCM_SHA384, TLS_CHACHA20_POLY1305_SHA256, TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256, TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256, TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384, TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384, TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256, TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256, TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA, TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA, TLS_RSA_WITH_AES_128_GCM_SHA256, TLS_RSA_WITH_AES_256_GCM_SHA384, TLS_RSA_WITH_AES_128_CBC_SHA, TLS_RSA_WITH_AES_256_CBC_SHA], tlsVersions=[TLS_1_3, TLS_1_2], supportsTlsExtensions=true)]\nSNI 目标域名 www.biquge7.xyz；使用域名 URL，连接 IP 单独固定\nTLS 实现 sun.security.ssl.SSLSocketFactoryImpl\nHTTP 协议 [http/1.1]；证书链和域名验证开启；不进行弱协议回退\n设备时间（UTC） 2026-12-27T12:04:20.085279500Z\nTLS 分项只检测握手，不发送 HTTP；HTTPS 测试使用业务客户端的平台扩展与 HTTP/1.1。分项结果不自动修改业务 TLS 策略。\nDNS www.biquge7.xyz\nDNS 耗时 0 ms\nDNS 失败：DNS 解析失败，请检查域名、网络和私人 DNS 设置。 [UnknownHostException]\n请求总耗时 0 ms\n",
+      "startedAt": "2026-12-27T12:04:20.085279500Z",
+      "statusAtCapture": 2,
+      "status": 2
+    },
+    {
+      "mode": "HTTPS",
+      "report": "测试项目 HTTPS 测试\n请求 URL https://www.biquge7.xyz/\n系统默认网络路由（可能经过 VPN）· 系统 DNS · 仅允许经过校验的公网 HTTPS\n独立诊断：每个地址只测试一次，自动重试 0 次；不修改业务地址健康状态。\nTLS 策略 [ConnectionSpec(cipherSuites=[TLS_AES_128_GCM_SHA256, TLS_AES_256_GCM_SHA384, TLS_CHACHA20_POLY1305_SHA256, TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256, TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256, TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384, TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384, TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256, TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256, TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA, TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA, TLS_RSA_WITH_AES_128_GCM_SHA256, TLS_RSA_WITH_AES_256_GCM_SHA384, TLS_RSA_WITH_AES_128_CBC_SHA, TLS_RSA_WITH_AES_256_CBC_SHA], tlsVersions=[TLS_1_3, TLS_1_2], supportsTlsExtensions=true)]\nSNI 目标域名 www.biquge7.xyz；使用域名 URL，连接 IP 单独固定\nTLS 实现 sun.security.ssl.SSLSocketFactoryImpl\nHTTP 协议 [http/1.1]；证书链和域名验证开启；不进行弱协议回退\n设备时间（UTC） 2026-12-27T12:04:20.087280500Z\nTLS 分项只检测握手，不发送 HTTP；HTTPS 测试使用业务客户端的平台扩展与 HTTP/1.1。分项结果不自动修改业务 TLS 策略。\nDNS www.biquge7.xyz\nDNS 耗时 0 ms\nDNS 失败：DNS 解析失败，请检查域名、网络和私人 DNS 设置。 [UnknownHostException]\n请求总耗时 0 ms\n",
+      "startedAt": "2026-12-27T12:04:20.086279700Z",
+      "statusAtCapture": 2,
+      "status": 2
+    }
+  ],
+  "target": "https://www.biquge7.xyz/",
+  "updatedAt": "2026-12-27T12:04:20.087280500Z"
+}

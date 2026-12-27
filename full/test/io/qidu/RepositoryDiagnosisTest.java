@@ -10,6 +10,26 @@ import static org.junit.Assert.*;
 
 /** Local failure fixtures, including the reserved address visible in the user's VPN recording. */
 public class RepositoryDiagnosisTest {
+    @Test public void certificateValidityAndHostnameHaveDifferentSuggestions(){
+        assertTrue(Repository.explain(new java.security.cert.CertificateExpiredException()).contains("过期"));
+        assertTrue(Repository.explain(new java.security.cert.CertificateNotYetValidException()).contains("尚未生效"));
+        assertTrue(Repository.explain(new javax.net.ssl.SSLPeerUnverifiedException("Hostname example.org not verified")).contains("域名不匹配"));
+    }
+    @Test public void certPathFailureWinsOverWrappedResetAndIsNeverRetryable(){
+        SSLHandshakeException failure=new SSLHandshakeException("Connection reset");
+        failure.initCause(new java.security.cert.CertPathValidatorException("Trust anchor not found"));
+        assertTrue(Repository.explain(failure).contains("证书链"));
+        assertFalse(NetworkTransport.retryable(failure));
+    }
+    @Test public void tlsTimeoutAndEofAreNotHttpTimeoutOrUnknownFailure(){
+        Repository trace=new Repository();trace.secureConnectStart(null);
+        assertTrue(trace.explainFailure(new SocketTimeoutException("read timed out")).contains("TLS 握手超时"));
+        assertTrue(trace.explainFailure(new java.io.EOFException()).contains("提前关闭"));
+    }
+    @Test public void explicitProtocolAlertDoesNotBecomeAReset(){
+        String message=Repository.explain(new SSLHandshakeException("Received fatal alert: protocol_version"));
+        assertTrue(message,message.contains("TLS 版本"));assertFalse(message.contains("Connection reset"));
+    }
     Repository.Blocked blocked(String... addresses)throws Exception{
         List<InetAddress> answers=new ArrayList<>();
         for(String address:addresses)answers.add(InetAddress.getByName(address));

@@ -32,11 +32,12 @@ final class Repository extends okhttp3.EventListener {
     }
     private final StringBuilder trace=new StringBuilder();
     private String stage="DNS";
+    private long tlsStarted;
     void note(String line){trace.append(line).append('\n');}
     String failureStage(){return stage;}
     String explainFailure(Exception error){
-        if(stage.equals("TLS 握手")&&hasResetMessage(error)&&!hasCertificateCause(error))
-            return "TLS 握手阶段连接被重置（Connection reset），尚未收到 HTTP 响应。已尝试的地址见诊断记录，请检查站点和当前网络路径；证书验证仍保持开启。";
+        if(error instanceof NetworkRoute.Changed||error instanceof InterruptedIOException&&"已取消".equals(error.getMessage()))return explain(error);
+        if(stage.equals("TLS 握手"))return TlsFailures.handshake(error);
         return explain(error);
     }
     static String details(Exception error){
@@ -59,11 +60,20 @@ final class Repository extends okhttp3.EventListener {
         trace.append("HTTP ").append(response.code()).append('\n');
     }
     @Override public void secureConnectEnd(Call call,Handshake hs){
-        if(hs!=null)trace.append("TLS ").append(hs.tlsVersion()).append('\n');
+        if(hs!=null){
+            note("TLS "+hs.tlsVersion()+" · 密码套件 "+hs.cipherSuite().javaName());
+            note("TLS 握手耗时 "+TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-tlsStarted)+" ms；证书链与域名校验已通过");
+            List<java.security.cert.Certificate> certificates=hs.peerCertificates();
+            note("证书链长度 "+certificates.size());
+            if(!certificates.isEmpty()&&certificates.get(0) instanceof java.security.cert.X509Certificate){
+                java.security.cert.X509Certificate leaf=(java.security.cert.X509Certificate)certificates.get(0);
+                note("服务器证书有效期 "+leaf.getNotBefore().toInstant()+" 至 "+leaf.getNotAfter().toInstant());
+            }
+        }
     }
-    @Override public void secureConnectStart(Call call){stage="TLS 握手";note("TCP 连接成功，开始 TLS 握手");note("阶段 TLS 握手");}
+    @Override public void secureConnectStart(Call call){tlsStarted=System.nanoTime();stage="TLS 握手";note("TCP 连接成功，开始 TLS 握手");note("阶段 TLS 握手");}
     @Override public void connectEnd(Call call,InetSocketAddress addr,Proxy proxy,Protocol protocol){stage="HTTP 请求";note("TCP 连接成功");}
-    @Override public void callFailed(Call call,IOException error){note("失败阶段 "+stage);}
+    @Override public void callFailed(Call call,IOException error){note("失败阶段 "+stage);if(stage.equals("TLS 握手"))note("TLS 握手失败耗时 "+TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-tlsStarted)+" ms");}
     @Override public void responseBodyStart(Call call){stage="HTTP 响应正文";}
     @Override public void responseBodyEnd(Call call,long bytes){stage="内容解析";}
     String diagnosticTrace(){return trace.toString();}
@@ -112,7 +122,7 @@ final class Repository extends okhttp3.EventListener {
         }
     }
     static String explain(Exception e){
-        if(e instanceof SSLPeerUnverifiedException||hasCertificateCause(e))return "HTTPS 证书验证失败，请核对域名、设备时间和证书链。";
+        String certificate=TlsFailures.certificate(e);if(certificate!=null)return certificate;
         if(e instanceof Failure)return e.getMessage();
         // Source.download retains the original IOException and attaches this request's stage diagnosis.
         // Read only our direct diagnostic record: no recursive traversal of suppressed exceptions.
@@ -128,6 +138,7 @@ final class Repository extends okhttp3.EventListener {
         }
         if(e instanceof DnsTimeout)return "DNS 解析超时，请检查网络或私人 DNS 设置。";
         if(e instanceof UnknownHostException)return "DNS 解析失败，请检查域名、网络和私人 DNS 设置。";
+        String negotiation=TlsFailures.negotiation(e);if(negotiation!=null)return negotiation;
         if(e instanceof SSLHandshakeException&&hasResetMessage(e))return "TLS 握手阶段连接被重置（Connection reset），请检查站点和当前网络路径，证书验证仍保持开启。";
         if(e instanceof SSLHandshakeException)return "TLS 握手失败，请检查站点的 TLS 配置或网络干扰，证书验证仍保持开启。";
         if(e instanceof SSLException&&hasResetMessage(e))return "TLS 安全连接被重置（Connection reset），具体发生阶段见诊断记录，证书验证仍保持开启。";
@@ -142,10 +153,6 @@ final class Repository extends okhttp3.EventListener {
         if(e instanceof Source.Invalid)return e.getMessage();
         if(e instanceof org.json.JSONException)return "仓库 JSON 格式错误。";
         return "无法读取数据，请检查网络、服务器状态或文件。";
-    }
-    private static boolean hasCertificateCause(Throwable error){
-        for(Throwable t=error;t!=null;t=t.getCause())if(t instanceof java.security.cert.CertificateException||t instanceof SSLPeerUnverifiedException)return true;
-        return false;
     }
     private static boolean hasResetMessage(Throwable e){
         for(Throwable t=e;t!=null;t=t.getCause()){

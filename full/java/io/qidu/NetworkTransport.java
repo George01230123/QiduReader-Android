@@ -21,8 +21,7 @@ final class NetworkTransport {
             +(u.query()!=null?"?[参数已隐藏]":"");
     }
     static boolean retryable(IOException e){
-        if(e instanceof javax.net.ssl.SSLPeerUnverifiedException)return false;
-        for(Throwable cause=e;cause!=null;cause=cause.getCause())if(cause instanceof java.security.cert.CertificateException)return false;
+        if(TlsFailures.certificate(e)!=null||TlsFailures.negotiation(e)!=null)return false;
         if(e instanceof SSLException){
             for(Throwable cause=e;cause!=null;cause=cause.getCause())if(cause instanceof SocketException||cause instanceof SocketTimeoutException||cause instanceof EOFException)return true;
             if(e instanceof javax.net.ssl.SSLHandshakeException&&e.getMessage()!=null&&e.getMessage().toLowerCase(Locale.ROOT).contains("connection reset"))return true;
@@ -37,6 +36,7 @@ final class NetworkTransport {
     }
     static <T>T get(OkHttpClient base,HttpUrl initial,Repository trace,Reader<T> reader,NetworkRoute route)throws Exception{
         if(route!=null){route.check();base=route.apply(base);}
+        trace.note(TlsPolicy.describe(base,initial.host()));
         HttpUrl url=initial;
         long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(90);
         for(int hop=0;;hop++){
