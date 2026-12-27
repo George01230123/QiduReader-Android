@@ -1,0 +1,242 @@
+{
+  "schemaVersion": 1,
+  "sources": [{
+    "ruleContent": {"content": ".content .p@text"},
+    "ruleToc": {
+      "chapterList": ".Volume a",
+      "chapterUrl": "href",
+      "chapterName": "text"
+    },
+    "_builtinAdapter": "17k-curated-1",
+    "searchMode": "packaged-curated-index",
+    "bookSourceUrl": "https://www.17k.com",
+    "searchUrl": "/mianfei/?q={{key}}",
+    "ruleSearch": {
+      "name": "a@text",
+      "bookUrl": "a@href",
+      "bookList": ".book"
+    },
+    "bookSourceName": "17K 官方免费精选",
+    "curatedBooks": [
+      {
+        "testedFreeChapters": 85,
+        "checkedAt": 1798360774337,
+        "author": "阮笙绿",
+        "testedLastFreeChapter": "https://www.17k.com/chapter/2903963/37253033.html",
+        "name": "蝶证：昆虫专家探案录",
+        "lastFreeBodyChars": 1304,
+        "category": "现代言情",
+        "url": "https://www.17k.com/book/2903963.html"
+      },
+      {
+        "testedFreeChapters": 219,
+        "checkedAt": 1798360777148,
+        "author": "陆游器",
+        "testedLastFreeChapter": "https://www.17k.com/chapter/3602956/49080117.html",
+        "name": "无敌：从病公子横推成圣",
+        "lastFreeBodyChars": 2146,
+        "category": "玄幻奇幻",
+        "url": "https://www.17k.com/book/3602956.html"
+      },
+      {
+        "testedFreeChapters": 17,
+        "checkedAt": 1798360779949,
+        "author": "傻兔会飞了",
+        "testedLastFreeChapter": "https://www.17k.com/chapter/3276330/46063872.html",
+        "name": "文艺巨星奶爸",
+        "lastFreeBodyChars": 2249,
+        "category": "都市小说",
+        "url": "https://www.17k.com/book/3276330.html"
+      },
+      {
+        "testedFreeChapters": 48,
+        "checkedAt": 1798360782610,
+        "author": "有风潜入梦",
+        "testedLastFreeChapter": "https://www.17k.com/chapter/3607405/48989600.html",
+        "name": "让你退宗去死，怎么成魔神了？",
+        "lastFreeBodyChars": 2253,
+        "category": "玄幻奇幻",
+        "url": "https://www.17k.com/book/3607405.html"
+      },
+      {
+        "testedFreeChapters": 10,
+        "checkedAt": 1798360786553,
+        "author": "木马非马",
+        "testedLastFreeChapter": "https://www.17k.com/chapter/3594947/48747592.html",
+        "name": "我死后，姐姐们才开始爱我",
+        "lastFreeBodyChars": 2274,
+        "category": "都市小说",
+        "url": "https://www.17k.com/book/3594947.html"
+      },
+      {
+        "testedFreeChapters": 93,
+        "checkedAt": 1798360789447,
+        "author": "扮鱼戏水",
+        "testedLastFreeChapter": "https://www.17k.com/chapter/3382488/45565797.html",
+        "name": "我靠读书成圣人",
+        "lastFreeBodyChars": 2333,
+        "category": "玄幻奇幻",
+        "url": "https://www.17k.com/book/3382488.html"
+      },
+      {
+        "testedFreeChapters": 14,
+        "checkedAt": 1798360792220,
+        "author": "霸王星",
+        "testedLastFreeChapter": "https://www.17k.com/chapter/3399857/45696013.html",
+        "name": "潜龙神医",
+        "lastFreeBodyChars": 2166,
+        "category": "都市小说",
+        "url": "https://www.17k.com/book/3399857.html"
+      },
+      {
+        "testedFreeChapters": 47,
+        "checkedAt": 1798360795096,
+        "author": "萌头虾",
+        "testedLastFreeChapter": "https://www.17k.com/chapter/3387505/45590814.html",
+        "name": "全网黑的我挺着孕肚参加恋综，爆红了",
+        "lastFreeBodyChars": 2223,
+        "category": "现代言情",
+        "url": "https://www.17k.com/book/3387505.html"
+      },
+      {
+        "testedFreeChapters": 67,
+        "checkedAt": 1798360797865,
+        "author": "狐十三",
+        "testedLastFreeChapter": "https://www.17k.com/chapter/3389829/47073273.html",
+        "name": "和离后，禁欲残王每天都想破戒",
+        "lastFreeBodyChars": 2173,
+        "category": "古代言情",
+        "url": "https://www.17k.com/book/3389829.html"
+      },
+      {
+        "testedFreeChapters": 44,
+        "checkedAt": 1798360800705,
+        "author": "抹茶红豆",
+        "testedLastFreeChapter": "https://www.17k.com/chapter/3403408/46359360.html",
+        "name": "团宠小奶包，我是全皇朝最横的崽",
+        "lastFreeBodyChars": 2234,
+        "category": "古代言情",
+        "url": "https://www.17k.com/book/3403408.html"
+      },
+      {
+        "testedFreeChapters": 48,
+        "checkedAt": 1798360803451,
+        "author": "堂燕归来",
+        "testedLastFreeChapter": "https://www.17k.com/chapter/2498066/29199794.html",
+        "name": "三国大气象师",
+        "lastFreeBodyChars": 2338,
+        "category": "历史军事",
+        "url": "https://www.17k.com/book/2498066.html"
+      },
+      {
+        "testedFreeChapters": 50,
+        "checkedAt": 1798360806485,
+        "author": "离人望左岸",
+        "testedLastFreeChapter": "https://www.17k.com/chapter/2540378/29127965.html",
+        "name": "推棺",
+        "lastFreeBodyChars": 3642,
+        "category": "历史军事",
+        "url": "https://www.17k.com/book/2540378.html"
+      },
+      {
+        "testedFreeChapters": 145,
+        "checkedAt": 1798360815962,
+        "author": "清行slyvia",
+        "testedLastFreeChapter": "https://www.17k.com/chapter/2523935/33613152.html",
+        "name": "腹黑小娇医",
+        "lastFreeBodyChars": 2153,
+        "category": "古代言情",
+        "url": "https://www.17k.com/book/2523935.html"
+      },
+      {
+        "testedFreeChapters": 31,
+        "checkedAt": 1798360827243,
+        "author": "九朵",
+        "testedLastFreeChapter": "https://www.17k.com/chapter/2532138/29493239.html",
+        "name": "天价小女佣",
+        "lastFreeBodyChars": 3377,
+        "category": "现代言情",
+        "url": "https://www.17k.com/book/2532138.html"
+      },
+      {
+        "testedFreeChapters": 56,
+        "checkedAt": 1798360829952,
+        "author": "铭史",
+        "testedLastFreeChapter": "https://www.17k.com/chapter/2563815/29419519.html",
+        "name": "招阴人",
+        "lastFreeBodyChars": 3156,
+        "category": "悬疑推理",
+        "url": "https://www.17k.com/book/2563815.html"
+      },
+      {
+        "testedFreeChapters": 174,
+        "checkedAt": 1798360835354,
+        "author": "和和木木",
+        "testedLastFreeChapter": "https://www.17k.com/chapter/3528335/49580331.html",
+        "name": "奇侠仙侣",
+        "lastFreeBodyChars": 2808,
+        "category": "仙侠武侠",
+        "url": "https://www.17k.com/book/3528335.html"
+      },
+      {
+        "testedFreeChapters": 72,
+        "checkedAt": 1798360843786,
+        "author": "夜空的灵魂",
+        "testedLastFreeChapter": "https://www.17k.com/chapter/3687157/50789552.html",
+        "name": "失名之骸",
+        "lastFreeBodyChars": 3933,
+        "category": "科幻末世",
+        "url": "https://www.17k.com/book/3687157.html"
+      },
+      {
+        "testedFreeChapters": 15,
+        "checkedAt": 1798360850763,
+        "author": "骑笨鸟追导弹",
+        "testedLastFreeChapter": "https://www.17k.com/chapter/3689480/50783483.html",
+        "name": "火漆三缄",
+        "lastFreeBodyChars": 2883,
+        "category": "悬疑推理",
+        "url": "https://www.17k.com/book/3689480.html"
+      },
+      {
+        "testedFreeChapters": 92,
+        "checkedAt": 1798360857537,
+        "author": "夜雨迷城",
+        "testedLastFreeChapter": "https://www.17k.com/chapter/3116033/50789222.html",
+        "name": "英雄联盟之剑灵世界",
+        "lastFreeBodyChars": 3346,
+        "category": "游戏竞技",
+        "url": "https://www.17k.com/book/3116033.html"
+      },
+      {
+        "testedFreeChapters": 127,
+        "checkedAt": 1798360862852,
+        "author": "双锦溪",
+        "testedLastFreeChapter": "https://www.17k.com/chapter/3396933/48853780.html",
+        "name": "三丫头，顾小敏",
+        "lastFreeBodyChars": 20328,
+        "category": "浪漫青春",
+        "url": "https://www.17k.com/book/3396933.html"
+      },
+      {
+        "testedFreeChapters": 32,
+        "checkedAt": 1798360866959,
+        "author": "雪白的风铃",
+        "testedLastFreeChapter": "https://www.17k.com/chapter/3689089/50794480.html",
+        "name": "我什么也没看到怎么变狐娘",
+        "lastFreeBodyChars": 2113,
+        "category": "轻小说",
+        "url": "https://www.17k.com/book/3689089.html"
+      }
+    ],
+    "category": "现代言情、玄幻奇幻、都市小说、古代言情、历史军事、悬疑推理、仙侠武侠、科幻末世、游戏竞技、浪漫青春、轻小说",
+    "verification": {
+      "search": "passed",
+      "checkedAt": 1798360980203,
+      "toc": "passed",
+      "content": "passed"
+    },
+    "bookSourceGroup": "现代言情·玄幻奇幻·都市小说·古代言情·历史军事·悬疑推理·仙侠武侠·科幻末世·游戏竞技·浪漫青春·轻小说（精选书目）"
+  }],
+  "version": "2026.12.27-1"
+}

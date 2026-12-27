@@ -28,11 +28,11 @@ final class CatalogReview {
             try{
                 note="";supplements.clear();
                 Source source=library.sourceForCatalog(old);
-                TocAudit result=source.inspect(old.url);
+                TocAudit result=library.inspectCatalog(source,old.url);
                 if(result.missing>0||result.malformed>0||result.grade.equals("C")){
                     try{
                         Thread.sleep(400);
-                        TocAudit retry=source.inspect(old.url);
+                        TocAudit retry=library.inspectCatalog(source,old.url);
                         Set<String> links=new HashSet<>();
                         for(int i=0;i<retry.rows.length();i++)links.add(retry.rows.getJSONObject(i).getString("url"));
                         boolean covers=true;
@@ -116,7 +116,7 @@ final class CatalogReview {
                     checked++;
                     JSONArray merged=TocRepair.merge(base,other);
                     if(merged.length()==base.ids.size()&&checked<=3){
-                        Catalog updated=new Catalog(other.title,other.url,source.completeRows(other.url),source.id,other.id).metadata(other.cover,other.author).extendedMetadata(other.intro,other.latestChapter);
+                        Catalog updated=new Catalog(other.title,other.url,library.inspectCatalog(source,other.url).rows,source.id,other.id).metadata(other.cover,other.author).extendedMetadata(other.intro,other.latestChapter);
                         merged=TocRepair.merge(base,updated);
                     }
                     if(merged.length()>base.ids.size()){
@@ -134,7 +134,7 @@ final class CatalogReview {
                     if(Thread.currentThread().isInterrupted())throw new InterruptedException();
                     try{
                         Source s=library.source(entry.id);
-                        JSONArray hits=s.rows(s.query(old.title),false);
+                        JSONArray hits=ui.searchRows(library.adapter(s.id).search(old.title));
                         JSONObject match=null;
                         for(int i=0;i<hits.length();i++){
                             JSONObject hit=hits.getJSONObject(i);
@@ -146,7 +146,7 @@ final class CatalogReview {
                         }
                         if(match==null)continue;
                         String url=match.getString("url");
-                        Catalog other=new Catalog(old.title,url,s.completeRows(url),s.id).metadata("",match.optString("author"));
+                        Catalog other=new Catalog(old.title,url,library.inspectCatalog(s,url).rows,s.id).metadata("",match.optString("author"));
                         checked++;
                         JSONArray merged=TocRepair.merge(base,other);
                         if(merged.length()>base.ids.size()){

@@ -16,6 +16,7 @@ import java.security.*;
 import java.util.*;
 
 final class Library implements AutoCloseable {
+    private final Context applicationContext;
     final SharedPreferences db;
     final File root;
     final SourceDatabase sourceHelper;
@@ -27,6 +28,7 @@ final class Library implements AutoCloseable {
     static final int LIMIT=512*1024*1024;
     static final String DOWNLOAD_QUEUED="queued",DOWNLOAD_RUNNING="running",DOWNLOAD_PAUSED="paused",DOWNLOAD_FAILED="failed",DOWNLOAD_COMPLETED="completed";
     Library(Context context){
+        applicationContext=context.getApplicationContext();
         root=new File(context.getFilesDir(),"online");
         root.mkdirs();
         db=context.getSharedPreferences("sources",0);
@@ -220,7 +222,16 @@ final class Library implements AutoCloseable {
         }finally{sourceDb.endTransaction();}
         if(sourceRegistry!=null)for(Source source:unique.values())try{sourceRegistry.remember(source,origin,System.currentTimeMillis());}catch(IOException ignored){}
     }
-    WebsiteAdapter adapter(String id)throws Exception{return new LegadoWebsiteAdapter(source(id));}
+    WebsiteAdapter adapter(String id)throws Exception{return adapter(source(id));}
+    private WebsiteAdapter adapter(Source source)throws Exception{return CuratedWebsiteAdapter.supports(source)?new CuratedWebsiteAdapter(source):new LegadoWebsiteAdapter(source);}
+    TocAudit inspectCatalog(Source source,String url)throws Exception{
+        if(!CuratedWebsiteAdapter.supports(source))return source.inspect(url);
+        JSONArray rows=new JSONArray();for(WebsiteAdapter.Chapter chapter:adapter(source).catalog(url))rows.put(new JSONObject().put("name",chapter.title).put("url",chapter.url));
+        TocAudit audit=TocAudit.analyze(rows);audit.issue("B","此目录仅列公开免费章节；付费或需要授权的章节不会下载。");return audit;
+    }
+    private String chapterText(Source source,String title,String address)throws Exception{
+        return CuratedWebsiteAdapter.supports(source)?adapter(source).chapter(title,address):source.downloadText(address);
+    }
     void setSourceEnabled(String id,boolean enabled){
         ContentValues values=new ContentValues();values.put("enabled",enabled?1:0);values.put("updated",System.currentTimeMillis());
         sourceDb.update("sources",values,"id=?",new String[]{id});
@@ -228,10 +239,56 @@ final class Library implements AutoCloseable {
     synchronized void removeSource(String id){
         sourceDb.beginTransaction();
         try{
+            markBuiltinMeta(BuiltinSources.REMOVED+id,System.currentTimeMillis());
             sourceDb.delete("source_stats","source_id=?",new String[]{id});
             sourceDb.delete("sources","id=?",new String[]{id});
             sourceDb.setTransactionSuccessful();
         }finally{sourceDb.endTransaction();}
+    }
+    /** Called by application startup, not by the data-only Library constructor. */
+    synchronized int installBuiltins()throws Source.Invalid{return loadBuiltins(false);}
+    synchronized int restoreBuiltins()throws Source.Invalid{return loadBuiltins(true);}
+    private int loadBuiltins(boolean restore)throws Source.Invalid {
+        try{return installBuiltins(BuiltinSources.read(applicationContext),restore);}
+        catch(Source.Invalid error){throw error;}
+        catch(IOException error){throw new Source.Invalid("无法读取内置书源清单，原有书源保持不变");}
+    }
+    private boolean hasBuiltinMeta(String name){
+        return DatabaseUtils.longForQuery(sourceDb,"SELECT COUNT(*) FROM migration_meta WHERE name=?",new String[]{name})>0;
+    }
+    private void markBuiltinMeta(String name,long value){
+        ContentValues metadata=new ContentValues();metadata.put("name",name);metadata.put("value",value);
+        if(sourceDb.insertWithOnConflict("migration_meta",null,metadata,SQLiteDatabase.CONFLICT_REPLACE)==-1)
+            throw new android.database.sqlite.SQLiteException("内置书源记录保存失败");
+    }
+    synchronized int installBuiltins(String json,boolean restore)throws Source.Invalid {
+        BuiltinSources.Catalog catalog=BuiltinSources.parse(json);
+        if(catalog.version.isEmpty())return 0;
+        List<BuiltinSources.Entry> installed=new ArrayList<>();
+        sourceDb.beginTransaction();
+        try{
+            long count=sourceCount(),now=System.currentTimeMillis();
+            for(BuiltinSources.Entry entry:catalog.entries){
+                Source source=entry.source;
+                if(restore)sourceDb.delete("migration_meta","name=?",new String[]{BuiltinSources.REMOVED+source.id});
+                if(sourceEntry(source.id)!=null||hasBuiltinMeta(BuiltinSources.REMOVED+source.id))continue;
+                if(++count>MAX_SOURCES)throw new Source.Invalid("最多保存 "+MAX_SOURCES+" 个书源");
+                ContentValues row=new ContentValues();row.put("id",source.id);row.put("name",source.name);row.put("host",source.host);
+                row.put("group_name",source.group);row.put("raw",source.raw);row.put("enabled",entry.enabled?1:0);row.put("updated",now);
+                if(sourceDb.insertWithOnConflict("sources",null,row,SQLiteDatabase.CONFLICT_IGNORE)==-1)
+                    throw new Source.Invalid("内置书源保存失败，原有书源保持不变");
+                markBuiltinMeta(BuiltinSources.INSTALLED+source.id,now);installed.add(entry);
+            }
+            markBuiltinMeta("builtin:version:"+catalog.version,now);
+            sourceDb.setTransactionSuccessful();
+        }catch(android.database.sqlite.SQLiteException error){throw new Source.Invalid("内置书源保存失败，已回滚本次安装");}
+        finally{sourceDb.endTransaction();}
+        if(sourceRegistry!=null)for(BuiltinSources.Entry entry:installed)try{
+            sourceRegistry.remember(entry.source,"",System.currentTimeMillis());
+            sourceRegistry.customize(entry.source.id,0,entry.category);
+            sourceRegistry.checked(entry.source.id,SourceRegistry.VERIFIED,"内置适配：搜索、目录、正文已检测；实时可用性以请求结果为准",entry.checkedAt);
+        }catch(IOException ignored){/* Metadata must not invalidate committed rules or user data. */}
+        return installed.size();
     }
     long sourceCount(){return DatabaseUtils.longForQuery(sourceDb,"SELECT COUNT(*) FROM sources",null);}
     synchronized void recordSourceRequest(String id,long latencyMs,boolean success){
@@ -589,7 +646,7 @@ final class Library implements AutoCloseable {
                 if(taskId!=null&&!downloadTaskActive(taskId))throw new InterruptedIOException();
                 Source source=chapterSource(c,index);
                 String address=c.rows.getJSONObject(index).getString("url");
-                String text=taskId==null&&!c.rows.getJSONObject(index).has("originSource")?source.text(address):source.downloadText(address);
+                String text=chapterText(source,c.name(index),address);
                 saveChapter(c,index,taskId,text,source.id,false);
             }
         }
@@ -605,7 +662,7 @@ final class Library implements AutoCloseable {
             int pos=from==c?index:match(c,index,from);
             synchronized(this){space(1024*1024);}
             Source actual=chapterSource(from,pos);
-            String text=actual.downloadText(from.rows.getJSONObject(pos).getString("url"));
+            String text=chapterText(actual,from.name(pos),from.rows.getJSONObject(pos).getString("url"));
             return saveChapter(c,index,task.id,text,actual.id,task.replace);
         }
     }

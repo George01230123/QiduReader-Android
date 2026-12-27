@@ -302,6 +302,7 @@ final class Source {
     Document page(String address)throws Exception{
         return page(address,false);
     }
+    Document catalogPage(String address)throws Exception{return page(address,true);}
     private Document page(String address,boolean catalog)throws Exception{
         HttpUrl u=url(address,host);
         long started=System.nanoTime();

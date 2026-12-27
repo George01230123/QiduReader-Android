@@ -103,7 +103,8 @@ public class ReaderUiTest {
         m.homeSettings();
         View panel=m.panel.getWindow().getDecorView();
         if(BuildConfig.APPLICATION_ID.endsWith(".full")){
-            assertNotNull(find(m.page,"＋ 添加书源或试读示例"));
+            assertNotNull(findStartingWith(m.page,"已启用 "));
+            assertNotNull(find(m.page,"内置免费精选 · 直接找书"));
             assertNotNull(find(panel,"Full · 书源版  "+BuildConfig.VERSION_NAME));
         }else{
             assertNotNull(find(panel,"下载 Full 书源版"));

@@ -18,8 +18,8 @@ android {
         manifestPlaceholders = [entry: online ? 'io.qidu.FullMain' : 'io.qidu.Main', title: online ? '栖读 Full' : '栖读']
         minSdk 26
         targetSdk 35
-        versionCode online ? 22 : 11
-        versionName online ? '0.4.0-preview19' : '0.3.5'
+        versionCode online ? 23 : 11
+        versionName online ? '0.4.0-preview20' : '0.3.5'
 
     }
 

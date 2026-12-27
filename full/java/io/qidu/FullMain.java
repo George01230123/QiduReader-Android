@@ -174,6 +174,8 @@ public final class FullMain extends Main {
         sourceStatus.setTextSize(15);
         refreshSourceStatus();
         parent.addView(sourceStatus,-1,-2);
+        parent.addView(button("内置免费精选 · 直接找书",this::builtinBooks),-1,-2);
+        if(!library.str("builtinInstallError").isEmpty())parent.addView(label("内置书源安装失败："+library.str("builtinInstallError"),13,muted));
         LinearLayout row=box(true);
         weight(row,action("找书",this::search));
         weight(row,action("在线书架",this::books));
@@ -253,7 +255,9 @@ public final class FullMain extends Main {
     void manage(){
         refreshSourceStatus();
         LinearLayout l=sheet("书源管理");
-        l.addView(label("导入书源后点「找书」搜索书名。没有规则文件时，可先试读下方示例。",14,ink));
+        l.addView(label("可直接浏览内置免费精选，无需导入或更新仓库。导入规则可扩展来源；实时可用性以请求结果为准。",14,ink));
+        l.addView(button("浏览内置免费精选",this::builtinBooks));
+        l.addView(action("恢复已移除的内置书源",()->run("恢复内置书源",()->library.restoreBuiltins(),count->{toast("已恢复 "+count+" 个；现有配置和停用状态保持不变");manage();})));
         LinearLayout bar=box(true);l.addView(bar);
         weight(bar,action("本地 JSON",()->{
             closePanel();startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
@@ -301,7 +305,7 @@ public final class FullMain extends Main {
                 Library.SourceStats stats=statsBySource.get(entry.id);
                 ((TextView)top.getChildAt(2)).setOnClickListener(v->checkSource(entry));
                 String check=metadata.optString("status","untested");
-                ((TextView)item.getChildAt(2)).setText((check.equals(SourceRegistry.SEARCH_OK)?"搜索规则已通过":check.equals(SourceRegistry.FAILED)?"最近搜索检查失败": "规则尚未验证")+" · "+(stats==null?"暂无请求记录":stats.summary()));
+                ((TextView)item.getChildAt(2)).setText((check.equals(SourceRegistry.VERIFIED)?"内置适配已有实测记录":check.equals(SourceRegistry.SEARCH_OK)?"搜索规则已通过":check.equals(SourceRegistry.FAILED)?"最近搜索检查失败": "规则尚未验证")+" · "+(stats==null?"暂无请求记录":stats.summary()));
                 item.setOnLongClickListener(v->{configureSource(entry);return true;});
                 return item;
             }
@@ -362,10 +366,13 @@ public final class FullMain extends Main {
         panel.addView(button("保存分类和优先级",()->{try{int rank=Integer.parseInt(priority.getText().toString().trim());library.sourceRegistry.customize(source.id,rank,categories[category.getSelectedItemPosition()]);toast("书源设置已保存");manage();}catch(Exception e){fail(e);}}));displaySheet(panel);
     }
     void checkSource(Library.SourceEntry source){
-        LinearLayout panel=sheet("单条书源搜索检查");panel.addView(label("本次只检查搜索规则和搜索页响应，不代表目录或正文已验证。",13,muted));
-        EditText keyword=entry("测试书名或关键词");keyword.setText("三体");panel.addView(keyword);
+        String example="三体";boolean nativeIndex=false;
+        try{JSONObject raw=new JSONObject(library.sourceRaw(source.id));nativeIndex=CuratedWebsiteAdapter.KIND.equals(raw.optString("_builtinAdapter"));if(nativeIndex)example=raw.getJSONArray("curatedBooks").getJSONObject(0).getString("name");}catch(Exception ignored){}
+        final boolean local=nativeIndex;
+        LinearLayout panel=sheet("单条书源搜索检查");panel.addView(label(local?"本项检查本地精选书目检索，不代表官网网络、目录或正文当前可用。":"本次只检查搜索规则和搜索页响应，不代表目录或正文已验证。",13,muted));
+        EditText keyword=entry("测试书名或关键词");keyword.setText(example);panel.addView(keyword);
         panel.addView(button("开始检查",()->{String query=keyword.getText().toString().trim();if(query.isEmpty()||query.length()>80){toast("关键词需为 1 至 80 个字");return;}
-            run("检查 "+source.name,()->{try{List<WebsiteAdapter.BookInfo> hits=library.adapter(source.id).search(query);if(library.sourceRegistry!=null)library.sourceRegistry.checked(source.id,hits.isEmpty()?SourceRegistry.FAILED:SourceRegistry.SEARCH_OK,hits.isEmpty()?"搜索无结果":"搜索返回 "+hits.size()+" 条",System.currentTimeMillis());return "搜索规则可用：返回 "+hits.size()+" 条";}
+            run("检查 "+source.name,()->{try{List<WebsiteAdapter.BookInfo> hits=library.adapter(source.id).search(query);if(library.sourceRegistry!=null)library.sourceRegistry.checked(source.id,hits.isEmpty()?SourceRegistry.UNTESTED:SourceRegistry.SEARCH_OK,hits.isEmpty()?"此关键词无结果，不能据此判定失效":"搜索返回 "+hits.size()+" 条",System.currentTimeMillis());return hits.isEmpty()?"此关键词没有结果，请尝试其他书名或分类。":(local?"本地精选检索完成：":"搜索规则可用：")+"返回 "+hits.size()+" 条";}
                 catch(Exception ex){if(library.sourceRegistry!=null)try{library.sourceRegistry.checked(source.id,SourceRegistry.FAILED,ex.getMessage(),System.currentTimeMillis());}catch(IOException ignored){}throw ex;}},result->{new AlertDialog.Builder(this).setTitle("搜索阶段检查结果").setMessage(result+"\n目录和正文仍未检查。").setPositiveButton("关闭",(d,w)->manage()).show();});
         }));displaySheet(panel);
     }
@@ -613,6 +620,34 @@ public final class FullMain extends Main {
         query.setOnEditorActionListener((v,i,e)->{if(i==3){go.run();return true;}return false;});
         l.addView(choices);l.addView(button("搜索",go));l.addView(action("管理书源",this::manage));displaySheet(l);
     }
+    void builtinBooks(){builtinBooks("");}
+    void builtinBooks(String filter){
+        try{
+            CuratedWebsiteAdapter adapter=null;
+            for(Library.SourceEntry entry:library.sources())if(entry.enabled){
+                Source source=library.source(entry.id);
+                if(CuratedWebsiteAdapter.supports(source)){adapter=(CuratedWebsiteAdapter)library.adapter(entry.id);break;}
+            }
+            if(adapter==null)throw new Source.Invalid("内置精选已停用或移除，可在书源管理中启用或恢复。已有缓存仍可阅读。");
+            final CuratedWebsiteAdapter selectedAdapter=adapter;
+            LinearLayout l=sheet("内置免费精选");
+            l.addView(label("无需更新仓库。仅检索内置精选书目，非全站搜索；目录与正文直接访问 17K 官方网站，仅提供公开免费章节。",14,muted));
+            EditText keyword=entry("书名、作者或分类；留空浏览全部");keyword.setText(filter);l.addView(keyword);
+            l.addView(button("查找精选书目",()->builtinBooks(keyword.getText().toString().trim())));
+            HorizontalScrollView scroll=new HorizontalScrollView(this);LinearLayout categories=box(true);scroll.addView(categories);l.addView(scroll);
+            categories.addView(action("全部",this::builtinBooks));
+            for(String category:adapter.categories())categories.addView(action(category,()->builtinBooks(category)));
+            List<WebsiteAdapter.BookInfo> found=adapter.search(filter);
+            l.addView(label("找到 "+found.size()+" 本 · "+adapter.info().name,13,muted));
+            for(WebsiteAdapter.BookInfo book:found){
+                TextView row=action(book.name+"  "+book.author,()->{
+                    try{details(searchRows(Collections.singletonList(book)).getJSONObject(0));}catch(Exception error){fail(error);}
+                });row.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);l.addView(row);
+                l.addView(label(selectedAdapter.category(book.url)+" · 免费章节",13,muted));
+            }
+            l.addView(action("管理书源",this::manage));displaySheet(l);
+        }catch(Exception error){fail(error);}
+    }
     void aggregate(List<String> sourceIds,String key){
         if(sourceIds.size()>50){toast("单次多源搜索最多 50 个来源。请先停用部分书源，或逐个搜索");return;}
         run("搜索 "+sourceIds.size()+" 个书源",()->{
@@ -641,7 +676,7 @@ public final class FullMain extends Main {
     void results(String sourceId,JSONArray hits){grouped(Collections.singletonMap(sourceId,hits));}
     JSONArray searchRows(List<WebsiteAdapter.BookInfo> hits)throws Exception{
         JSONArray rows=new JSONArray();for(WebsiteAdapter.BookInfo b:hits)rows.put(new JSONObject().put("sourceId",b.sourceId).put("name",b.name)
-            .put("author",b.author).put("cover",b.cover).put("url",b.url));return rows;
+            .put("author",b.author).put("cover",b.cover).put("intro",b.intro).put("url",b.url));return rows;
     }
     void grouped(Map<String,JSONArray> found){
         Map<String,List<JSONObject>> groups=new LinkedHashMap<>();
@@ -682,7 +717,7 @@ public final class FullMain extends Main {
             cached=library.findCatalog(url,adapter.info().id);
             if(cached!=null)return cached;
             JSONArray chapters=new JSONArray();for(WebsiteAdapter.Chapter chapter:adapter.catalog(url))chapters.put(new JSONObject().put("name",chapter.title).put("url",chapter.url));
-            return new Catalog(title,url,chapters,adapter.info().id).metadata(hit.optString("cover"),hit.optString("author"));
+            return new Catalog(title,url,chapters,adapter.info().id).metadata(hit.optString("cover"),hit.optString("author")).extendedMetadata(hit.optString("intro"),"");
         },this::catalog);
     }
     void books(){
@@ -710,6 +745,8 @@ public final class FullMain extends Main {
     void inspectAgain(Catalog c){new CatalogReview(this,c,0,0,0).fetch(true);}
     void catalog(Catalog c){
         LinearLayout l=sheet(c.title);l.setGravity(Gravity.TOP);
+        boolean curated=c.host.equals("www.17k.com")&&library.sourceRaw(c.sourceId).contains(CuratedWebsiteAdapter.KIND);
+        if(curated)l.addView(label("仅列公开免费章节；收费或需要登录的章节不会下载。",13,muted));
         String last=library.str("last:"+c.id);
         LinearLayout info=box(true);l.addView(info);
         weight(info,label(c.host+" · "+c.ids.size()+" 章",13,muted));
@@ -717,7 +754,7 @@ public final class FullMain extends Main {
         info.addView(action("更新目录",()->refresh(c)));
         l.addView(action("作品信息",()->bookInformation(c)));
         LinearLayout quick=box(true);l.addView(quick);
-        weight(quick,button("一键下载全部章节",()->batch(c,0,0,0)));
+        weight(quick,button(curated?"一键下载免费章节":"一键下载全部章节",()->batch(c,0,0,0)));
         quick.addView(action("更多下载",()->modes(c)));
         ListView view=new ListView(this);view.setDivider(null);
         EditText filter=entry("搜索章节名或输入章序");l.addView(filter);

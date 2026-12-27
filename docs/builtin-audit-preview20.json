@@ -1,0 +1,543 @@
+{
+  "platform": "17K",
+  "searchMode": "local-packaged-curated-index",
+  "firstChapterAudit": [
+    {
+      "search": "passed-local-curated-index",
+      "checkedAt": 1798360771308,
+      "bodyChars": 2450,
+      "freeChapterCount": 85,
+      "name": "蝶证：昆虫专家探案录",
+      "toc": "passed-live",
+      "category": "现代言情",
+      "testedChapterUrl": "https://www.17k.com/chapter/2903963/36343666.html",
+      "content": "passed-live",
+      "bookId": "2903963"
+    },
+    {
+      "search": "passed-local-curated-index",
+      "checkedAt": 1798360774339,
+      "bodyChars": 2560,
+      "freeChapterCount": 219,
+      "name": "无敌：从病公子横推成圣",
+      "toc": "passed-live",
+      "category": "玄幻奇幻",
+      "testedChapterUrl": "https://www.17k.com/chapter/3602956/48861716.html",
+      "content": "passed-live",
+      "bookId": "3602956"
+    },
+    {
+      "search": "passed-local-curated-index",
+      "checkedAt": 1798360777149,
+      "bodyChars": 2711,
+      "freeChapterCount": 17,
+      "name": "文艺巨星奶爸",
+      "toc": "passed-live",
+      "category": "都市小说",
+      "testedChapterUrl": "https://www.17k.com/chapter/3276330/42306641.html",
+      "content": "passed-live",
+      "bookId": "3276330"
+    },
+    {
+      "search": "passed-local-curated-index",
+      "checkedAt": 1798360779951,
+      "bodyChars": 2670,
+      "freeChapterCount": 48,
+      "name": "让你退宗去死，怎么成魔神了？",
+      "toc": "passed-live",
+      "category": "玄幻奇幻",
+      "testedChapterUrl": "https://www.17k.com/chapter/3607405/48947014.html",
+      "content": "passed-live",
+      "bookId": "3607405"
+    },
+    {
+      "checkedAt": 1798360782611,
+      "failed": "Invalid: HTTP 403：服务器拒绝访问。",
+      "bookId": "3606304"
+    },
+    {
+      "search": "passed-local-curated-index",
+      "checkedAt": 1798360783862,
+      "bodyChars": 2402,
+      "freeChapterCount": 10,
+      "name": "我死后，姐姐们才开始爱我",
+      "toc": "passed-live",
+      "category": "都市小说",
+      "testedChapterUrl": "https://www.17k.com/chapter/3594947/48739353.html",
+      "content": "passed-live",
+      "bookId": "3594947"
+    },
+    {
+      "search": "passed-local-curated-index",
+      "checkedAt": 1798360786555,
+      "bodyChars": 2443,
+      "freeChapterCount": 93,
+      "name": "我靠读书成圣人",
+      "toc": "passed-live",
+      "category": "玄幻奇幻",
+      "testedChapterUrl": "https://www.17k.com/chapter/3382488/45316087.html",
+      "content": "passed-live",
+      "bookId": "3382488"
+    },
+    {
+      "search": "passed-local-curated-index",
+      "checkedAt": 1798360789448,
+      "bodyChars": 2175,
+      "freeChapterCount": 14,
+      "name": "潜龙神医",
+      "toc": "passed-live",
+      "category": "都市小说",
+      "testedChapterUrl": "https://www.17k.com/chapter/3399857/45662976.html",
+      "content": "passed-live",
+      "bookId": "3399857"
+    },
+    {
+      "search": "passed-local-curated-index",
+      "checkedAt": 1798360792221,
+      "bodyChars": 2548,
+      "freeChapterCount": 47,
+      "name": "全网黑的我挺着孕肚参加恋综，爆红了",
+      "toc": "passed-live",
+      "category": "现代言情",
+      "testedChapterUrl": "https://www.17k.com/chapter/3387505/45435601.html",
+      "content": "passed-live",
+      "bookId": "3387505"
+    },
+    {
+      "search": "passed-local-curated-index",
+      "checkedAt": 1798360795097,
+      "bodyChars": 2189,
+      "freeChapterCount": 67,
+      "name": "和离后，禁欲残王每天都想破戒",
+      "toc": "passed-live",
+      "category": "古代言情",
+      "testedChapterUrl": "https://www.17k.com/chapter/3389829/45491545.html",
+      "content": "passed-live",
+      "bookId": "3389829"
+    },
+    {
+      "search": "passed-local-curated-index",
+      "checkedAt": 1798360797866,
+      "bodyChars": 2224,
+      "freeChapterCount": 44,
+      "name": "团宠小奶包，我是全皇朝最横的崽",
+      "toc": "passed-live",
+      "category": "古代言情",
+      "testedChapterUrl": "https://www.17k.com/chapter/3403408/45724755.html",
+      "content": "passed-live",
+      "bookId": "3403408"
+    },
+    {
+      "search": "passed-local-curated-index",
+      "checkedAt": 1798360800707,
+      "bodyChars": 496,
+      "freeChapterCount": 48,
+      "name": "三国大气象师",
+      "toc": "passed-live",
+      "category": "历史军事",
+      "testedChapterUrl": "https://www.17k.com/chapter/2498066/29753865.html",
+      "content": "passed-live",
+      "bookId": "2498066"
+    },
+    {
+      "search": "passed-local-curated-index",
+      "checkedAt": 1798360803452,
+      "bodyChars": 714,
+      "freeChapterCount": 50,
+      "name": "推棺",
+      "toc": "passed-live",
+      "category": "历史军事",
+      "testedChapterUrl": "https://www.17k.com/chapter/2540378/29504449.html",
+      "content": "passed-live",
+      "bookId": "2540378"
+    },
+    {
+      "checkedAt": 1798360806486,
+      "bookId": "2497563",
+      "skipped": "category sample full"
+    },
+    {
+      "checkedAt": 1798360807886,
+      "bookId": "2499007",
+      "skipped": "category sample full"
+    },
+    {
+      "checkedAt": 1798360809300,
+      "failed": "Invalid: 章节可能仅含推广信息",
+      "bookId": "2482860"
+    },
+    {
+      "checkedAt": 1798360812003,
+      "failed": "Exception: missing title/category",
+      "bookId": "2593098"
+    },
+    {
+      "search": "passed-local-curated-index",
+      "checkedAt": 1798360813288,
+      "bodyChars": 2157,
+      "freeChapterCount": 145,
+      "name": "腹黑小娇医",
+      "toc": "passed-live",
+      "category": "古代言情",
+      "testedChapterUrl": "https://www.17k.com/chapter/2523935/29045130.html",
+      "content": "passed-live",
+      "bookId": "2523935"
+    },
+    {
+      "checkedAt": 1798360815963,
+      "bookId": "2566218",
+      "skipped": "category sample full"
+    },
+    {
+      "search": "passed-local-curated-index",
+      "checkedAt": 1798360817382,
+      "bodyChars": 3736,
+      "freeChapterCount": 70,
+      "name": "间者",
+      "toc": "passed-live",
+      "category": "历史军事",
+      "testedChapterUrl": "https://www.17k.com/chapter/2521670/28853529.html",
+      "content": "passed-live",
+      "bookId": "2521670"
+    },
+    {
+      "checkedAt": 1798360820226,
+      "bookId": "2529758",
+      "skipped": "category sample full"
+    },
+    {
+      "checkedAt": 1798360821652,
+      "bookId": "2588297",
+      "skipped": "category sample full"
+    },
+    {
+      "checkedAt": 1798360823156,
+      "failed": "Exception: missing title/category",
+      "bookId": "2520981"
+    },
+    {
+      "search": "passed-local-curated-index",
+      "checkedAt": 1798360824452,
+      "bodyChars": 2308,
+      "freeChapterCount": 31,
+      "name": "天价小女佣",
+      "toc": "passed-live",
+      "category": "现代言情",
+      "testedChapterUrl": "https://www.17k.com/chapter/2532138/29188252.html",
+      "content": "passed-live",
+      "bookId": "2532138"
+    },
+    {
+      "search": "passed-local-curated-index",
+      "checkedAt": 1798360827244,
+      "bodyChars": 1526,
+      "freeChapterCount": 56,
+      "name": "招阴人",
+      "toc": "passed-live",
+      "category": "悬疑推理",
+      "testedChapterUrl": "https://www.17k.com/chapter/2563815/29568783.html",
+      "content": "passed-live",
+      "bookId": "2563815"
+    },
+    {
+      "checkedAt": 1798360829953,
+      "bookId": "2552672",
+      "skipped": "category sample full"
+    },
+    {
+      "checkedAt": 1798360831419,
+      "bookId": "3685952",
+      "skipped": "category sample full"
+    },
+    {
+      "search": "passed-local-curated-index",
+      "checkedAt": 1798360832667,
+      "bodyChars": 5465,
+      "freeChapterCount": 174,
+      "name": "奇侠仙侣",
+      "toc": "passed-live",
+      "category": "仙侠武侠",
+      "testedChapterUrl": "https://www.17k.com/chapter/3528335/47659319.html",
+      "content": "passed-live",
+      "bookId": "3528335"
+    },
+    {
+      "checkedAt": 1798360835355,
+      "bookId": "3647120",
+      "skipped": "category sample full"
+    },
+    {
+      "checkedAt": 1798360836705,
+      "bookId": "493239",
+      "skipped": "category sample full"
+    },
+    {
+      "checkedAt": 1798360838347,
+      "bookId": "3684104",
+      "skipped": "category sample full"
+    },
+    {
+      "checkedAt": 1798360839699,
+      "bookId": "3671024",
+      "skipped": "category sample full"
+    },
+    {
+      "search": "passed-local-curated-index",
+      "checkedAt": 1798360841090,
+      "bodyChars": 3769,
+      "freeChapterCount": 72,
+      "name": "失名之骸",
+      "toc": "passed-live",
+      "category": "科幻末世",
+      "testedChapterUrl": "https://www.17k.com/chapter/3687157/50713344.html",
+      "content": "passed-live",
+      "bookId": "3687157"
+    },
+    {
+      "checkedAt": 1798360843787,
+      "bookId": "745630",
+      "skipped": "category sample full"
+    },
+    {
+      "checkedAt": 1798360845061,
+      "bookId": "3681708",
+      "skipped": "category sample full"
+    },
+    {
+      "checkedAt": 1798360846663,
+      "bookId": "3686037",
+      "skipped": "category sample full"
+    },
+    {
+      "search": "passed-local-curated-index",
+      "checkedAt": 1798360848061,
+      "bodyChars": 2301,
+      "freeChapterCount": 15,
+      "name": "火漆三缄",
+      "toc": "passed-live",
+      "category": "悬疑推理",
+      "testedChapterUrl": "https://www.17k.com/chapter/3689480/50773727.html",
+      "content": "passed-live",
+      "bookId": "3689480"
+    },
+    {
+      "checkedAt": 1798360850764,
+      "bookId": "3670957",
+      "skipped": "category sample full"
+    },
+    {
+      "checkedAt": 1798360852196,
+      "bookId": "3674918",
+      "skipped": "category sample full"
+    },
+    {
+      "checkedAt": 1798360853544,
+      "bookId": "3653022",
+      "skipped": "category sample full"
+    },
+    {
+      "search": "passed-local-curated-index",
+      "checkedAt": 1798360854817,
+      "bodyChars": 649,
+      "freeChapterCount": 92,
+      "name": "英雄联盟之剑灵世界",
+      "toc": "passed-live",
+      "category": "游戏竞技",
+      "testedChapterUrl": "https://www.17k.com/chapter/3116033/40030182.html",
+      "content": "passed-live",
+      "bookId": "3116033"
+    },
+    {
+      "checkedAt": 1798360857539,
+      "bookId": "3687306",
+      "skipped": "category sample full"
+    },
+    {
+      "checkedAt": 1798360858835,
+      "bookId": "3681641",
+      "skipped": "category sample full"
+    },
+    {
+      "search": "passed-local-curated-index",
+      "checkedAt": 1798360860132,
+      "bodyChars": 10167,
+      "freeChapterCount": 127,
+      "name": "三丫头，顾小敏",
+      "toc": "passed-live",
+      "category": "浪漫青春",
+      "testedChapterUrl": "https://www.17k.com/chapter/3396933/45616381.html",
+      "content": "passed-live",
+      "bookId": "3396933"
+    },
+    {
+      "checkedAt": 1798360862853,
+      "bookId": "3681662",
+      "skipped": "category sample full"
+    },
+    {
+      "search": "passed-local-curated-index",
+      "checkedAt": 1798360864233,
+      "bodyChars": 2333,
+      "freeChapterCount": 32,
+      "name": "我什么也没看到怎么变狐娘",
+      "toc": "passed-live",
+      "category": "轻小说",
+      "testedChapterUrl": "https://www.17k.com/chapter/3689089/50765852.html",
+      "content": "passed-live",
+      "bookId": "3689089"
+    },
+    {
+      "checkedAt": 1798360866960,
+      "failed": "Invalid: 章节可能仅含推广信息",
+      "bookId": "3386240"
+    },
+    {
+      "checkedAt": 1798360869569,
+      "bookId": "3273204",
+      "skipped": "category sample full"
+    }
+  ],
+  "lastFreeChapterAudit": [
+    {
+      "lastFreeChapter": "https://www.17k.com/chapter/2903963/37253033.html",
+      "name": "蝶证：昆虫专家探案录",
+      "chars": 1304,
+      "status": "passed-live"
+    },
+    {
+      "lastFreeChapter": "https://www.17k.com/chapter/3602956/49080117.html",
+      "name": "无敌：从病公子横推成圣",
+      "chars": 2146,
+      "status": "passed-live"
+    },
+    {
+      "lastFreeChapter": "https://www.17k.com/chapter/3276330/46063872.html",
+      "name": "文艺巨星奶爸",
+      "chars": 2249,
+      "status": "passed-live"
+    },
+    {
+      "lastFreeChapter": "https://www.17k.com/chapter/3607405/48989600.html",
+      "name": "让你退宗去死，怎么成魔神了？",
+      "chars": 2253,
+      "status": "passed-live"
+    },
+    {
+      "lastFreeChapter": "https://www.17k.com/chapter/3594947/48747592.html",
+      "name": "我死后，姐姐们才开始爱我",
+      "chars": 2274,
+      "status": "passed-live"
+    },
+    {
+      "lastFreeChapter": "https://www.17k.com/chapter/3382488/45565797.html",
+      "name": "我靠读书成圣人",
+      "chars": 2333,
+      "status": "passed-live"
+    },
+    {
+      "lastFreeChapter": "https://www.17k.com/chapter/3399857/45696013.html",
+      "name": "潜龙神医",
+      "chars": 2166,
+      "status": "passed-live"
+    },
+    {
+      "lastFreeChapter": "https://www.17k.com/chapter/3387505/45590814.html",
+      "name": "全网黑的我挺着孕肚参加恋综，爆红了",
+      "chars": 2223,
+      "status": "passed-live"
+    },
+    {
+      "lastFreeChapter": "https://www.17k.com/chapter/3389829/47073273.html",
+      "name": "和离后，禁欲残王每天都想破戒",
+      "chars": 2173,
+      "status": "passed-live"
+    },
+    {
+      "lastFreeChapter": "https://www.17k.com/chapter/3403408/46359360.html",
+      "name": "团宠小奶包，我是全皇朝最横的崽",
+      "chars": 2234,
+      "status": "passed-live"
+    },
+    {
+      "lastFreeChapter": "https://www.17k.com/chapter/2498066/29199794.html",
+      "name": "三国大气象师",
+      "chars": 2338,
+      "status": "passed-live"
+    },
+    {
+      "lastFreeChapter": "https://www.17k.com/chapter/2540378/29127965.html",
+      "name": "推棺",
+      "chars": 3642,
+      "status": "passed-live"
+    },
+    {
+      "lastFreeChapter": "https://www.17k.com/chapter/2523935/33613152.html",
+      "name": "腹黑小娇医",
+      "chars": 2153,
+      "status": "passed-live"
+    },
+    {
+      "name": "间者",
+      "error": "io.qidu.Source$Invalid: 章节可能仅含推广信息",
+      "status": "excluded"
+    },
+    {
+      "lastFreeChapter": "https://www.17k.com/chapter/2532138/29493239.html",
+      "name": "天价小女佣",
+      "chars": 3377,
+      "status": "passed-live"
+    },
+    {
+      "lastFreeChapter": "https://www.17k.com/chapter/2563815/29419519.html",
+      "name": "招阴人",
+      "chars": 3156,
+      "status": "passed-live"
+    },
+    {
+      "lastFreeChapter": "https://www.17k.com/chapter/3528335/49580331.html",
+      "name": "奇侠仙侣",
+      "chars": 2808,
+      "status": "passed-live"
+    },
+    {
+      "lastFreeChapter": "https://www.17k.com/chapter/3687157/50789552.html",
+      "name": "失名之骸",
+      "chars": 3933,
+      "status": "passed-live"
+    },
+    {
+      "lastFreeChapter": "https://www.17k.com/chapter/3689480/50783483.html",
+      "name": "火漆三缄",
+      "chars": 2883,
+      "status": "passed-live"
+    },
+    {
+      "lastFreeChapter": "https://www.17k.com/chapter/3116033/50789222.html",
+      "name": "英雄联盟之剑灵世界",
+      "chars": 3346,
+      "status": "passed-live"
+    },
+    {
+      "lastFreeChapter": "https://www.17k.com/chapter/3396933/48853780.html",
+      "name": "三丫头，顾小敏",
+      "chars": 20328,
+      "status": "passed-live"
+    },
+    {
+      "lastFreeChapter": "https://www.17k.com/chapter/3689089/50794480.html",
+      "name": "我什么也没看到怎么变狐娘",
+      "chars": 2113,
+      "status": "passed-live"
+    }
+  ],
+  "packagedRulesSmoke": {
+    "testedBook": "奇侠仙侣",
+    "checkedAt": 1798361611273,
+    "bodyChars": 5465,
+    "freeChapterCount": 174,
+    "query": "仙侠",
+    "searchMode": "local-packaged-index",
+    "matches": 1,
+    "status": "passed-live"
+  }
+}
