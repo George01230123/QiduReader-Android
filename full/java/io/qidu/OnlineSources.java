@@ -26,10 +26,15 @@ final class OnlineSources {
  static void checkExisting(Source candidate,String existingRaw)throws Source.Invalid{
   if(existingRaw!=null&&!existingRaw.isEmpty()&&!existingRaw.equals(candidate.raw))throw new Source.Invalid("已有同名书源包含自定义配置，试用不会覆盖。请从已启用的原生在线来源搜索。");
  }
- static Checked checkBiquge(String keyword,Source.PageReader injected)throws Exception{
+ static Checked searchBiquge(String keyword,Source.PageReader injected)throws Exception{
   if(keyword==null||keyword.trim().isEmpty()||keyword.length()>80)throw new Source.Invalid("请输入 1 至 80 个字");
   Source source=biquge();Source.PageReader pages=injected==null?source::catalogPage:injected;
   JSONArray hits=source.rows(source.query(keyword.trim()),false,false,pages);
+  return new Checked(source,hits,0);
+ }
+ static Checked checkBiquge(String keyword,Source.PageReader injected)throws Exception{
+  Checked searched=searchBiquge(keyword,injected);Source source=searched.source;JSONArray hits=searched.hits;
+  Source.PageReader pages=injected==null?source::catalogPage:injected;
   if(hits.length()==0)throw new Source.Invalid("此关键词没有结果；候选源未启用");
   JSONArray toc=source.rows(hits.getJSONObject(0).getString("url"),true,true,pages);
   if(toc.length()==0)throw new Source.Invalid("目录未通过检查；候选源未启用");

@@ -35,6 +35,14 @@ public class BuiltinUiTest {
   assertNotNull(find(root,"番茄 · 官网搜索（浏览器）"));
   assertNotNull(find(root,"21 本免费精选（本地书目检索）"));
  }
+ @Test public void failedSearchIsNotPresentedAsNoMatchingBooks()throws Exception{
+  Source source=OnlineSources.biquge();main.library.saveSource(source,true);
+  java.util.Map<String,Exception> failures=new java.util.LinkedHashMap<>();
+  failures.put(source.id,new java.net.SocketException("Connection reset"));
+  main.grouped(java.util.Collections.emptyMap(),failures);View root=main.panel.getWindow().getDecorView();
+  assertNotNull(find(root,"搜索请求全部失败"));assertNotNull(find(root,"单独重试 · "+source.name));
+  assertNull(find(root,"找到 0 本"));
+ }
  @Test public void curatedCheckUsesAnIncludedTitleAndDoesNotClaimToCheckNetwork()throws Exception{
   Source source=new Source(CuratedWebsiteAdapterTest.rule());main.library.saveSource(source,true);
   main.checkSource(main.library.sourceEntry(source.id));View root=main.panel.getWindow().getDecorView();

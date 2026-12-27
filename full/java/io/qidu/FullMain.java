@@ -584,22 +584,44 @@ public final class FullMain extends Main {
     }
     String lastQuery="";
     void search(){
-        LinearLayout l=sheet("在线找书");EditText keyword=entry("任意书名或作者，不限于 21 本精选");keyword.setText(lastQuery);l.addView(keyword);
+        LinearLayout l=sheet("在线找书");EditText keyword=entry("书名或作者；结果取决于来源收录和连通性");keyword.setText(lastQuery);l.addView(keyword);
         l.addView(label("原生在线来源与官网检索分别展示。起点、番茄目前在浏览器完成搜索和阅读，尚不支持本应用内下载。",14,muted));
-        l.addView(button("搜索已启用的原生在线书源",()->{lastQuery=keyword.getText().toString().trim();sourceSearch();}));
+        Runnable searchEnabled=()->{
+            lastQuery=keyword.getText().toString().trim();
+            if(lastQuery.isEmpty()||lastQuery.length()>80){toast("请输入 1 至 80 个字");return;}
+            ArrayList<String> ids=new ArrayList<>();
+            for(Library.SourceEntry entry:library.sources())if(entry.enabled&&!entry.host.equals(Source.DEMO)&&!library.sourceRaw(entry.id).contains(CuratedWebsiteAdapter.KIND))ids.add(entry.id);
+            if(ids.isEmpty()){toast("暂无已启用的全站在线书源；精选书目和演示源不参与全站搜索");return;}
+            aggregate(ids,lastQuery);
+        };
+        keyword.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+        keyword.setOnEditorActionListener((v,i,e)->{if(i==android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH){searchEnabled.run();return true;}return false;});
+        l.addView(button("搜索已启用的原生在线书源",searchEnabled));
+        l.addView(action("选择单个书源搜索",()->{lastQuery=keyword.getText().toString().trim();sourceSearch();}));
         l.addView(button("笔趣阁7 · 原生在线试用",()->{
             String query=keyword.getText().toString().trim();if(query.isEmpty()||query.length()>80){toast("请输入 1 至 80 个字");return;}lastQuery=query;
-            run("联网验证笔趣阁7：搜索、目录与一个章节",()->{
-                OnlineSources.Checked checked=OnlineSources.checkBiquge(query,null);
+            run("搜索笔趣阁7（目录和正文在选书后加载）",()->{
+                OnlineSources.Checked checked=OnlineSources.searchBiquge(query,null);
+                if(checked.hits.length()==0)return checked;
                 synchronized(library){
                     String existing=library.sourceRaw(checked.source.id);OnlineSources.checkExisting(checked.source,existing);
                     if(existing.isEmpty())library.saveSource(checked.source,true);else library.setSourceEnabled(checked.source.id,true);
                 }
-                if(library.sourceRegistry!=null)library.sourceRegistry.checked(checked.source.id,SourceRegistry.VERIFIED,"本机搜索、目录及一个章节通过；实时可用性以请求结果为准",System.currentTimeMillis());
+                if(library.sourceRegistry!=null)library.sourceRegistry.checked(checked.source.id,SourceRegistry.SEARCH_OK,"本机关键词搜索通过；目录和正文尚未检测",System.currentTimeMillis());
                 library.db.edit().putString("preferredSource",checked.source.id).apply();return checked;
-            },checked->{refreshSourceStatus();results(checked.source.id,checked.hits);});
+            },checked->{refreshSourceStatus();results(checked.source.id,checked.hits);},error->{
+                LinearLayout failed=sheet("笔趣阁7 搜索失败");failed.addView(label(Repository.explain(error),15,ink));
+                failed.addView(label("尚未获得此来源的有效搜索结果。可继续搜索其他已启用来源；原有书源、缓存和进度保留。",14,muted));
+                failed.addView(button("搜索其他已启用来源",()->{
+                    ArrayList<String> ids=new ArrayList<>();
+                    for(Library.SourceEntry entry:library.sources())if(entry.enabled&&!entry.host.equals(Source.DEMO)&&!entry.host.equals("www.biquge7.xyz")&&!library.sourceRaw(entry.id).contains(CuratedWebsiteAdapter.KIND))ids.add(entry.id);
+                    if(ids.isEmpty()){toast("没有其他已启用的全站在线来源");return;}aggregate(ids,query);
+                }));
+                failed.addView(action("诊断详情",()->new AlertDialog.Builder(this).setTitle("本次搜索诊断").setMessage(Repository.details(error)).setPositiveButton("关闭",null).show()));
+                failed.addView(action("返回搜索",this::search));displaySheet(failed);
+            });
         }));
-        l.addView(label("笔趣阁候选尚未在当前开发环境验证成功。首次试用会读取搜索页、首本命中书的目录和一个章节；全部通过才保存并启用，失败保留原有来源和数据。",13,muted));
+        l.addView(label("此候选的公网连接尚未验证成功。试用仅请求搜索页；有结果才保存来源，目录和正文分别在选书和阅读时加载。",13,muted));
         l.addView(button("起点 · 官网搜索（浏览器）",()->officialSearch("qidian",keyword.getText().toString())));
         l.addView(button("番茄 · 官网搜索（浏览器）",()->officialSearch("fanqie",keyword.getText().toString())));
         l.addView(action("21 本免费精选（本地书目检索）",this::builtinBooks));l.addView(action("管理书源",this::manage));displaySheet(l);
@@ -676,35 +698,21 @@ public final class FullMain extends Main {
     }
     void aggregate(List<String> sourceIds,String key){
         if(sourceIds.size()>50){toast("单次多源搜索最多 50 个来源。请先停用部分书源，或逐个搜索");return;}
-        run("搜索 "+sourceIds.size()+" 个书源",()->{
+        run("搜索 "+sourceIds.size()+" 个书源（本轮最多 25 秒）",()->{
             final int taskId=request;final TextView status=runningStatus;
-            ExecutorService pool=Executors.newFixedThreadPool(3);
-            CompletionService<Map.Entry<String,JSONArray>> completed=new ExecutorCompletionService<>(pool);
-            Map<String,JSONArray> found=new LinkedHashMap<>();
-            try{
-                for(String sourceId:sourceIds)completed.submit(()->{
-                    try{return new AbstractMap.SimpleImmutableEntry<>(sourceId,searchRows(library.adapter(sourceId).search(key)));}
-                    catch(Exception e){return new AbstractMap.SimpleImmutableEntry<>(sourceId,new JSONArray());}
-                });
-                int done=0,hits=0;ArrayList<String> finishedNames=new ArrayList<>();
-                while(done<sourceIds.size()){
-                    Map.Entry<String,JSONArray> result=completed.take().get();
-                    found.put(result.getKey(),result.getValue());done++;hits+=result.getValue().length();
-                    Library.SourceEntry source=library.sourceEntry(result.getKey());
-                    finishedNames.add(source==null?result.getKey():source.name);
-                    final String progress="已完成 "+done+" / "+sourceIds.size()+" 个来源，找到 "+hits+" 条候选结果\n"+String.join("、",finishedNames);
-                    runOnUiThread(()->{if(request==taskId&&runningStatus==status&&status!=null)status.setText(progress);});
-                }
-                return found;
-            }finally{pool.shutdownNow();}
-        },this::grouped);
+            return SearchBatch.run(sourceIds,25000,id->searchRows(library.adapter(id).search(key)),(done,total,hits)->{
+                String progress="已完成 "+done+" / "+total+" 个来源，找到 "+hits+" 条结果\n本轮最多 25 秒，超时来源可单独重试";
+                runOnUiThread(()->{if(request==taskId&&runningStatus==status&&status!=null)status.setText(progress);});
+            });
+        },report->grouped(report.hits,report.failures));
     }
     void results(String sourceId,JSONArray hits){grouped(Collections.singletonMap(sourceId,hits));}
     JSONArray searchRows(List<WebsiteAdapter.BookInfo> hits)throws Exception{
         JSONArray rows=new JSONArray();for(WebsiteAdapter.BookInfo b:hits)rows.put(new JSONObject().put("sourceId",b.sourceId).put("name",b.name)
             .put("author",b.author).put("cover",b.cover).put("intro",b.intro).put("url",b.url));return rows;
     }
-    void grouped(Map<String,JSONArray> found){
+    void grouped(Map<String,JSONArray> found){grouped(found,Collections.emptyMap());}
+    void grouped(Map<String,JSONArray> found,Map<String,Exception> failures){
         Map<String,List<JSONObject>> groups=new LinkedHashMap<>();
         ArrayList<String> empty=new ArrayList<>();
         for(Map.Entry<String,JSONArray> e:found.entrySet()){
@@ -718,18 +726,25 @@ public final class FullMain extends Main {
                 groups.computeIfAbsent(key,k->new ArrayList<>()).add(hit);
             }
         }
-        LinearLayout l=sheet("找到 "+groups.size()+" 本");
-        if(!empty.isEmpty())l.addView(label("无结果或请求失败 · "+String.join("、",empty),13,muted));
+        LinearLayout l=sheet(found.isEmpty()&&!failures.isEmpty()?"搜索请求全部失败":"找到 "+groups.size()+" 本");
+        if(!empty.isEmpty())l.addView(label("搜索完成，未找到匹配书籍 · "+String.join("、",empty),13,muted));
+        if(!failures.isEmpty())l.addView(label("请求失败 "+failures.size()+" 个来源（不计为无匹配书籍）",14,ink));
         for(List<JSONObject> group:groups.values()){
             JSONObject hit=group.get(0);String title=hit.optString("name");
             TextView row=action(title+"   "+hit.optString("author"),()->{
                 if(group.size()==1){details(hit);return;}
                 LinearLayout choices=sheet(title);
                 for(JSONObject option:group)choices.addView(action(domain(option),()->details(option)));
-                choices.addView(button("返回结果",()->grouped(found)));displaySheet(choices);
+                choices.addView(button("返回结果",()->grouped(found,failures)));displaySheet(choices);
             });
             row.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);l.addView(row);
             l.addView(label(group.size()>1?group.size()+" 个来源 · 点按选择":domain(hit),13,muted));
+        }
+        for(Map.Entry<String,Exception> failure:failures.entrySet()){
+            Library.SourceEntry source=library.sourceEntry(failure.getKey());String name=source==null?failure.getKey():source.name;
+            l.addView(label(name+"："+Repository.explain(failure.getValue()),13,muted));
+            l.addView(action("单独重试 · "+name,()->run("搜索 "+name,()->searchRows(library.adapter(failure.getKey()).search(lastQuery)),hits->results(failure.getKey(),hits))));
+            l.addView(action("诊断详情 · "+name,()->new AlertDialog.Builder(this).setTitle(name).setMessage(Repository.details(failure.getValue())).setPositiveButton("关闭",null).show()));
         }
         l.addView(button("重新搜索",this::search));displaySheet(l);
     }

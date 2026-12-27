@@ -1,6 +1,12 @@
 package io.qidu;
 import org.json.*;import org.jsoup.Jsoup;import org.junit.Test;import static org.junit.Assert.*;
 public class OnlineSourcesTest {
+ @Test public void searchDoesNotFetchFirstBooksCatalogOrChapter()throws Exception{
+  int[] calls={0};OnlineSources.Checked result=OnlineSources.searchBiquge("测试书",url->{
+   calls[0]++;assertTrue("search must not depend on catalog or chapter",url.contains("/search?"));
+   return Jsoup.parse("<div class=tui_1_item><div class=title><a href='/book/1'>测试书</a></div></div>",url);
+  });assertEquals(1,calls[0]);assertEquals(1,result.hits.length());assertEquals(0,result.chapters);
+ }
  @Test public void candidateSearchUsesKeywordAndValidatesTocAndBody()throws Exception{
   int[] calls={0};OnlineSources.Checked result=OnlineSources.checkBiquge("新书名",url->{calls[0]++;
    if(url.contains("/search?")){assertTrue(url.contains("keyword="));return Jsoup.parse("<div class=tui_1_item><div class=title><a href='/book/1'>新书名</a></div><div class=author>作者甲</div></div>",url);}
