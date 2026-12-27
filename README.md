@@ -1,12 +1,12 @@
 # 栖读 · Qidu Reader for Android
 
-**[下载 Full 书源版 · 0.4.0-preview20](https://github.com/George01230123/QiduReader-Android/releases/download/v0.4.0-preview20/QiduReader-Full-0.4.0-preview20.apk)**
+**[下载 Full 书源版 · 0.4.0-preview21](https://github.com/George01230123/QiduReader-Android/releases/download/v0.4.0-preview21/QiduReader-Full-0.4.0-preview21.apk)**
 
-[内置免费精选使用说明](docs/builtin-preview20.md) · [VPN / Wi-Fi 网络修复与实测范围](docs/network-preview19.md) · 长按正文可选字、高亮和记笔记，点击底部百分比可查看进度与历史。
+[在线找书能力与限制](docs/online-preview21.md) · [内置免费精选使用说明](docs/builtin-preview20.md) · [VPN / Wi-Fi 网络修复与实测范围](docs/network-preview19.md) · 长按正文可选字、高亮和记笔记，点击底部百分比可查看进度与历史。
 
 [阅读排版与字体说明](docs/reader-preview12.md) · 网络故障定位与实测范围见 [网络专项报告](docs/network-preview16.md) · 阅读时点「菜单 → 排版」即可调整当前页面。
 
-想直接找书或在线阅读，选 Full。安装后点「内置免费精选 · 直接找书」，无需导入或更新仓库。当前提供 17K 官方平台的 21 本精选书、11 类，本地检索精选书目，目录和公开免费正文联网获取；不是全站任意书名搜索。目录可下载免费章节，在「下载管理」查看进度。也支持自行导入书源以及本地 TXT、EPUB。书源功能仍在预览阶段。[下载说明](docs/preview.md)
+Full 首页进入「在线找书 · 原生与官网来源」，可搜索已启用的原生在线来源，或试用内置的笔趣阁7候选。候选在本机验证搜索、目录与一个章节通过后才启用，尚未保证真实可用。起点、番茄目前仅提供浏览器官网检索入口，不支持应用内原生下载。17K 的 21 本免费精选保留为独立本地索引，不再当作默认在线搜索；它不是全站书库。支持本地 TXT、EPUB、自行导入书源及现有下载管理，书源功能仍在预览阶段。[下载说明](docs/preview.md)
 
 **[下载 Lite 离线版 · 0.3.5（49 KB）](https://github.com/George01230123/QiduReader-Android/releases/download/v0.3.5/QiduReader-Lite-0.3.5.apk)**
 
@@ -14,7 +14,7 @@
 
 两个版本需要 Android 8.0 及以上，可同时安装。书架、书签和进度互相独立。保留原书和原应用，避免丢失进度。只安装 .apk 文件，.sha256 文件用于校验。
 
-[Full 校验值](https://github.com/George01230123/QiduReader-Android/releases/download/v0.4.0-preview20/QiduReader-Full-0.4.0-preview20.apk.sha256) · [Lite 校验值](https://github.com/George01230123/QiduReader-Android/releases/download/v0.3.5/QiduReader-Lite-0.3.5.apk.sha256) · [全部版本](https://github.com/George01230123/QiduReader-Android/releases)
+[Full 校验值](https://github.com/George01230123/QiduReader-Android/releases/download/v0.4.0-preview21/QiduReader-Full-0.4.0-preview21.apk.sha256) · [Lite 校验值](https://github.com/George01230123/QiduReader-Android/releases/download/v0.3.5/QiduReader-Lite-0.3.5.apk.sha256) · [全部版本](https://github.com/George01230123/QiduReader-Android/releases)
 阅读页顶部有小书签标签，点击后会显示较大的成功提示。阅读方式和更新选项位于主页面右下角设置。Full 自动更新默认关闭。用户开启后，仅在书架显示且满 24 小时检查一次，不在后台定时运行；只显示下载页，由用户决定是否安装。Lite 始终离线。
 
 ![书架右下角的设置入口](docs/home-settings.png)

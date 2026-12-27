@@ -104,7 +104,7 @@ public class ReaderUiTest {
         View panel=m.panel.getWindow().getDecorView();
         if(BuildConfig.APPLICATION_ID.endsWith(".full")){
             assertNotNull(findStartingWith(m.page,"已启用 "));
-            assertNotNull(find(m.page,"内置免费精选 · 直接找书"));
+            assertNotNull(find(m.page,"在线找书 · 原生与官网来源"));
             assertNotNull(find(panel,"Full · 书源版  "+BuildConfig.VERSION_NAME));
         }else{
             assertNotNull(find(panel,"下载 Full 书源版"));

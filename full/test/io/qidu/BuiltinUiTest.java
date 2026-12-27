@@ -28,6 +28,13 @@ public class BuiltinUiTest {
  @Test public void restoreIsExplicitlyAvailableInSourceManagement(){
   main.manage();assertNotNull(find(main.panel.getWindow().getDecorView(),"恢复已移除的内置书源"));
  }
+ @Test public void defaultSearchSeparatesOnlineCapabilitiesFromTheCuratedIndex(){
+  main.search();View root=main.panel.getWindow().getDecorView();
+  assertNotNull(find(root,"笔趣阁7 · 原生在线试用"));
+  assertNotNull(find(root,"起点 · 官网搜索（浏览器）"));
+  assertNotNull(find(root,"番茄 · 官网搜索（浏览器）"));
+  assertNotNull(find(root,"21 本免费精选（本地书目检索）"));
+ }
  @Test public void curatedCheckUsesAnIncludedTitleAndDoesNotClaimToCheckNetwork()throws Exception{
   Source source=new Source(CuratedWebsiteAdapterTest.rule());main.library.saveSource(source,true);
   main.checkSource(main.library.sourceEntry(source.id));View root=main.panel.getWindow().getDecorView();

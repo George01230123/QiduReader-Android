@@ -174,7 +174,7 @@ public final class FullMain extends Main {
         sourceStatus.setTextSize(15);
         refreshSourceStatus();
         parent.addView(sourceStatus,-1,-2);
-        parent.addView(button("内置免费精选 · 直接找书",this::builtinBooks),-1,-2);
+        parent.addView(button("在线找书 · 原生与官网来源",this::search),-1,-2);
         if(!library.str("builtinInstallError").isEmpty())parent.addView(label("内置书源安装失败："+library.str("builtinInstallError"),13,muted));
         LinearLayout row=box(true);
         weight(row,action("找书",this::search));
@@ -584,9 +584,35 @@ public final class FullMain extends Main {
     }
     String lastQuery="";
     void search(){
+        LinearLayout l=sheet("在线找书");EditText keyword=entry("任意书名或作者，不限于 21 本精选");keyword.setText(lastQuery);l.addView(keyword);
+        l.addView(label("原生在线来源与官网检索分别展示。起点、番茄目前在浏览器完成搜索和阅读，尚不支持本应用内下载。",14,muted));
+        l.addView(button("搜索已启用的原生在线书源",()->{lastQuery=keyword.getText().toString().trim();sourceSearch();}));
+        l.addView(button("笔趣阁7 · 原生在线试用",()->{
+            String query=keyword.getText().toString().trim();if(query.isEmpty()||query.length()>80){toast("请输入 1 至 80 个字");return;}lastQuery=query;
+            run("联网验证笔趣阁7：搜索、目录与一个章节",()->{
+                OnlineSources.Checked checked=OnlineSources.checkBiquge(query,null);
+                synchronized(library){
+                    String existing=library.sourceRaw(checked.source.id);OnlineSources.checkExisting(checked.source,existing);
+                    if(existing.isEmpty())library.saveSource(checked.source,true);else library.setSourceEnabled(checked.source.id,true);
+                }
+                if(library.sourceRegistry!=null)library.sourceRegistry.checked(checked.source.id,SourceRegistry.VERIFIED,"本机搜索、目录及一个章节通过；实时可用性以请求结果为准",System.currentTimeMillis());
+                library.db.edit().putString("preferredSource",checked.source.id).apply();return checked;
+            },checked->{refreshSourceStatus();results(checked.source.id,checked.hits);});
+        }));
+        l.addView(label("笔趣阁候选尚未在当前开发环境验证成功。首次试用会读取搜索页、首本命中书的目录和一个章节；全部通过才保存并启用，失败保留原有来源和数据。",13,muted));
+        l.addView(button("起点 · 官网搜索（浏览器）",()->officialSearch("qidian",keyword.getText().toString())));
+        l.addView(button("番茄 · 官网搜索（浏览器）",()->officialSearch("fanqie",keyword.getText().toString())));
+        l.addView(action("21 本免费精选（本地书目检索）",this::builtinBooks));l.addView(action("管理书源",this::manage));displaySheet(l);
+    }
+    void officialSearch(String platform,String query){
+        try{lastQuery=query.trim();startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse(OnlineSources.official(platform,query).toString())).addCategory(Intent.CATEGORY_BROWSABLE));}
+        catch(ActivityNotFoundException missing){toast("没有可用浏览器，请先安装浏览器");}
+        catch(Exception error){fail(error);}
+    }
+    void sourceSearch(){
         ArrayList<Library.SourceEntry> enabled=new ArrayList<>();
-        for(Library.SourceEntry entry:library.sources())if(entry.enabled)enabled.add(entry);
-        if(enabled.isEmpty()){manage();toast("请先添加或启用书源");return;}
+        for(Library.SourceEntry entry:library.sources())if(entry.enabled&&!library.sourceRaw(entry.id).contains(CuratedWebsiteAdapter.KIND))enabled.add(entry);
+        if(enabled.isEmpty()){toast("暂无已启用的原生在线来源，可先试用候选或打开官网搜索");return;}
         LinearLayout l=sheet("找书");
         EditText query=entry("书名或作者");l.addView(query);
         l.addView(label("选择单个来源，或同时搜索全部已启用来源。",13,muted));
