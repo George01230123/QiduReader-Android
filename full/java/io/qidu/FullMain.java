@@ -904,6 +904,7 @@ public final class FullMain extends Main {
         task=worker.submit(()->{
             try{
                 int added=library.enqueueDownloads(c,selected);
+                downloadQueue.start();
                 runOnUiThread(()->{
                     if(isDestroyed())return;if(panel==active)closePanel();
                     toast(added==0?"所选章节已缓存或已在队列中":"已加入 "+added+" 个章节");downloadManager();
