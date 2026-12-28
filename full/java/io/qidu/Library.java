@@ -223,11 +223,18 @@ final class Library implements AutoCloseable {
         if(sourceRegistry!=null)for(Source source:unique.values())try{sourceRegistry.remember(source,origin,System.currentTimeMillis());}catch(IOException ignored){}
     }
     WebsiteAdapter adapter(String id)throws Exception{return adapter(source(id));}
-    private WebsiteAdapter adapter(Source source)throws Exception{return CuratedWebsiteAdapter.supports(source)?new CuratedWebsiteAdapter(source):new LegadoWebsiteAdapter(source);}
+    private WebsiteAdapter adapter(Source source)throws Exception{return createAdapter(source);}
+    static WebsiteAdapter createAdapter(Source source)throws Exception{
+        if(CuratedWebsiteAdapter.supports(source))return new CuratedWebsiteAdapter(source);
+        if(ShuhaigeWebsiteAdapter.supports(source))return new ShuhaigeWebsiteAdapter(source);
+        return new LegadoWebsiteAdapter(source);
+    }
     TocAudit inspectCatalog(Source source,String url)throws Exception{
-        if(!CuratedWebsiteAdapter.supports(source))return source.inspect(url);
+          if(!CuratedWebsiteAdapter.supports(source)&&!ShuhaigeWebsiteAdapter.supports(source))return source.inspect(url);
         JSONArray rows=new JSONArray();for(WebsiteAdapter.Chapter chapter:adapter(source).catalog(url))rows.put(new JSONObject().put("name",chapter.title).put("url",chapter.url));
-        TocAudit audit=TocAudit.analyze(rows);audit.issue("B","此目录仅列公开免费章节；付费或需要授权的章节不会下载。");return audit;
+          TocAudit audit=TocAudit.analyze(rows);
+          if(CuratedWebsiteAdapter.supports(source))audit.issue("B","此目录仅列公开免费章节；付费或需要授权的章节不会下载。");
+          return audit;
     }
     private String chapterText(Source source,String title,String address)throws Exception{
         return CuratedWebsiteAdapter.supports(source)?adapter(source).chapter(title,address):source.downloadText(address);

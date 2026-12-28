@@ -129,12 +129,20 @@ final class Source {
         return download(client,u,max);
     }
     static String download(OkHttpClient http,HttpUrl u,int max)throws IOException{
+        return downloadRequest(http,u,null,max);
+    }
+    static String downloadForm(OkHttpClient http,HttpUrl u,FormBody form,int max)throws IOException{
+        if(form==null)throw new Invalid("搜索表单为空");
+        return downloadRequest(http,u,form,max);
+    }
+    private static String downloadRequest(OkHttpClient http,HttpUrl u,FormBody form,int max)throws IOException{
         Repository trace=new Repository(http.dns()==checkedSystemDns?Dns.SYSTEM:http.dns());
         trace.note("请求 URL "+NetworkTransport.redacted(u.toString()));
         try{
             NetworkRoute route=http.dns()==checkedSystemDns?NetworkRoute.capture(NetworkRoute.applicationConnectivity):null;
             if(route!=null)trace.note(route.describe());
-            return NetworkTransport.get(http,u,trace,r->NetworkTransport.text(r,max),route);
+            return form==null?NetworkTransport.get(http,u,trace,r->NetworkTransport.text(r,max),route)
+                :NetworkTransport.postForm(http,u,form,trace,r->NetworkTransport.text(r,max),route);
         }
         catch(IOException e){e.addSuppressed(new Repository.Failure(trace.explainFailure(e),trace.diagnosticTrace(),null));throw e;}
         catch(Exception e){throw new IOException("页面读取失败",e);}
@@ -309,15 +317,30 @@ final class Source {
     }
     Document catalogPage(String address)throws Exception{return page(address,true);}
     private Document page(String address,boolean catalog)throws Exception{
+        return page(address,catalog,null);
+    }
+    Document formPage(String address,FormBody form)throws Exception{return page(address,true,form);}
+    private Document page(String address,boolean catalog,FormBody form)throws Exception{
         HttpUrl u=url(address,host);
         long started=System.nanoTime();
         String html;
-        try{html=fetch(u,(catalog?2:1)*1024*1024);observeRequest(started,true);}
+        try{html=form==null?fetch(u,(catalog?2:1)*1024*1024):downloadForm(client,u,form,2*1024*1024);observeRequest(started,true);}
         catch(IOException e){if(!Thread.currentThread().isInterrupted()&&!("Canceled".equalsIgnoreCase(e.getMessage())))observeRequest(started,false);throw e;}
         String trimmed=html.trim();
         if(trimmed.startsWith("{")||trimmed.startsWith("["))return JsonRules.document(trimmed);
         if(html.chars().filter(c->c=='<').limit(50001).count()>50000)throw new Invalid("页面过于复杂");
         Document doc=Jsoup.parse(html,u.toString());
+        String pageTitle=doc.title().trim().toLowerCase(Locale.ROOT);
+        String visible=doc.body().text();
+        if((pageTitle.equals(host)||pageTitle.equals(host.replaceFirst("^www\\.","")))
+            &&(visible.contains("域名")&&visible.contains("正在出售")
+                ||visible.toLowerCase(Locale.ROOT).contains("is for sale")))
+            throw new Invalid("书源网站已变为域名出售页面，无法搜索或阅读；请更换来源，原有缓存保留。");
+        if(visible.isEmpty()){
+            String scripts=doc.select("script").html();
+            if(scripts.contains("document.cookie")&&(scripts.contains("acw_sc__v2")||scripts.contains("arg1=")))
+                throw new Invalid("网站要求浏览器脚本验证，当前原生书源无法读取；请更换来源或前往官网阅读。");
+        }
         doc.select("script,style,iframe,form,aside,advertisement,noscript,base").remove();
         if(!catalog)doc.select("nav").remove();
         return doc;

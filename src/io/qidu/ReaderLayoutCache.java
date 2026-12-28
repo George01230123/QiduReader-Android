@@ -2,6 +2,7 @@
 package io.qidu;
 
 import android.text.*;
+import android.graphics.text.LineBreaker;
 import android.util.LruCache;
 import android.widget.TextView;
 import java.util.concurrent.*;
@@ -79,7 +80,7 @@ final class ReaderLayoutCache {
                     CharSequence ready=make(b,i,indent,gap);
                     StaticLayout layout=StaticLayout.Builder.obtain(ready,0,ready.length(),paint,available)
                         .setAlignment(align).setJustificationMode(justification)
-                        .setBreakStrategy(Layout.BREAK_STRATEGY_SIMPLE).setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE)
+                        .setBreakStrategy(LineBreaker.BREAK_STRATEGY_SIMPLE).setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE)
                         .setLineSpacing(spacing,1f).setIncludePad(true).build();
                     synchronized(this){
                         if(token==generation){chunks.put(i,ready);layouts.put(i,layout);}

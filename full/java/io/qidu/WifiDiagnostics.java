@@ -64,7 +64,8 @@ final class WifiDiagnostics {
     private static void appendLink(StringBuilder out,LinkProperties link){
         String name=link.getInterfaceName();
         out.append("接口：").append(name==null||name.isEmpty()?"未公布":safe(name)).append('\n');
-        int mtu=link.getMtu();out.append("链路 MTU：").append(mtu>0?Integer.toString(mtu):"未公布").append('\n');
+        int mtu=Build.VERSION.SDK_INT>=29?link.getMtu():0;
+        out.append("链路 MTU：").append(mtu>0?Integer.toString(mtu):"未公布").append('\n');
         out.append("链路地址：");
         List<LinkAddress> addresses=link.getLinkAddresses();
         if(addresses.isEmpty())out.append("未公布");
@@ -90,7 +91,7 @@ final class WifiDiagnostics {
             if(!route.isDefaultRoute()||route.getDestination().getAddress().getAddress().length!=family)continue;
             if(count++==0)out.append("已配置 ");else out.append(", ");
             InetAddress gateway=route.getGateway();
-            out.append(route.hasGateway()&&gateway!=null?gateway.getHostAddress():"直连");
+            out.append(gateway!=null&&!gateway.isAnyLocalAddress()?gateway.getHostAddress():"直连");
             String name=route.getInterface();if(name!=null&&!name.isEmpty())out.append("（").append(safe(name)).append('）');
             if(count>=4){out.append("（最多显示 4 条）");break;}
         }

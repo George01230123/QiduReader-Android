@@ -286,7 +286,7 @@ public final class FullMain extends Main {
                 LinearLayout item=old instanceof LinearLayout?(LinearLayout)old:box(false);
                 if(item.getChildCount()==0){
                     LinearLayout top=box(true);item.addView(top);
-                    Switch toggle=new Switch(FullMain.this);toggle.setId(1);toggle.setTextColor(ink);toggle.setMinHeight(dp(48));weight(top,toggle);
+                    Switch toggle=new Switch(FullMain.this);toggle.setTextColor(ink);toggle.setMinHeight(dp(48));weight(top,toggle);
                     top.addView(action("移除",()->{}));
                     top.addView(action("检测网络",()->{}));
                     item.addView(label("",12,muted));
@@ -586,6 +586,7 @@ public final class FullMain extends Main {
     void search(){
         LinearLayout l=sheet("在线找书");EditText keyword=entry("书名或作者；结果取决于来源收录和连通性");keyword.setText(lastQuery);l.addView(keyword);
         l.addView(label("原生在线来源与官网检索分别展示。起点、番茄目前在浏览器完成搜索和阅读，尚不支持本应用内下载。",14,muted));
+          l.addView(button("书海阁 · 原生在线搜索",()->searchShuhaige(keyword.getText().toString())));
         Runnable searchEnabled=()->{
             lastQuery=keyword.getText().toString().trim();
             if(lastQuery.isEmpty()||lastQuery.length()>80){toast("请输入 1 至 80 个字");return;}
@@ -626,7 +627,20 @@ public final class FullMain extends Main {
         l.addView(button("番茄 · 官网搜索（浏览器）",()->officialSearch("fanqie",keyword.getText().toString())));
         l.addView(action("21 本免费精选（本地书目检索）",this::builtinBooks));l.addView(action("管理书源",this::manage));displaySheet(l);
     }
-    void officialSearch(String platform,String query){
+      void searchShuhaige(String keyword){
+          String query=keyword.trim();if(query.isEmpty()||query.length()>80){toast("请输入 1 至 80 个字");return;}lastQuery=query;
+          run("搜索书海阁",()->{
+              OnlineSources.Checked checked=OnlineSources.searchShuhaige(query);
+              if(checked.hits.length()==0)return checked;
+              synchronized(library){
+                  String existing=library.sourceRaw(checked.source.id);OnlineSources.checkExisting(checked.source,existing);
+                  if(existing.isEmpty())library.saveSource(checked.source,true);else library.setSourceEnabled(checked.source.id,true);
+              }
+              if(library.sourceRegistry!=null)library.sourceRegistry.checked(checked.source.id,SourceRegistry.SEARCH_OK,"本机关键词搜索通过；目录和正文分别加载",System.currentTimeMillis());
+              library.db.edit().putString("preferredSource",checked.source.id).apply();return checked;
+          },checked->{refreshSourceStatus();results(checked.source.id,checked.hits);});
+      }
+      void officialSearch(String platform,String query){
         try{lastQuery=query.trim();startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse(OnlineSources.official(platform,query).toString())).addCategory(Intent.CATEGORY_BROWSABLE));}
         catch(ActivityNotFoundException missing){toast("没有可用浏览器，请先安装浏览器");}
         catch(Exception error){fail(error);}

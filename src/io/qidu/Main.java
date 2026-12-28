@@ -70,7 +70,7 @@ public class Main extends Activity {
   getWindow().getDecorView().setSystemUiVisibility(night?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
  }
  LinearLayout box(boolean row){
-  LinearLayout l=new LinearLayout(this);l.setOrientation(row?0:1);l.setGravity(Gravity.CENTER_VERTICAL);return l;
+  LinearLayout l=new LinearLayout(this);l.setOrientation(row?LinearLayout.HORIZONTAL:LinearLayout.VERTICAL);l.setGravity(Gravity.CENTER_VERTICAL);return l;
  }
  TextView label(String s,int sp,int c){
   TextView v=new TextView(this);v.setText(s);v.setTextSize(sp);v.setTextColor(c);v.setGravity(Gravity.CENTER_VERTICAL);v.setPadding(0,dp(5),0,dp(5));return v;
@@ -109,7 +109,7 @@ public class Main extends Activity {
   if(fs==null||fs.length==0){
    FrameLayout home=new FrameLayout(this);page.addView(home,new LinearLayout.LayoutParams(-1,0,1));ScrollView empty=new ScrollView(this);empty.setFillViewport(true);home.addView(empty,-1,-1);empty.addView(body);body.setGravity(17);
    ImageView icon=new ImageView(this);icon.setImageDrawable(getApplicationInfo().loadIcon(getPackageManager()));body.addView(icon,dp(78),dp(78));
-   TextView logo=label("栖读",32,accent);logo.setTypeface(Typeface.SERIF,1);logo.setGravity(Gravity.CENTER);body.addView(logo);
+   TextView logo=label("栖读",32,accent);logo.setTypeface(Typeface.SERIF,Typeface.BOLD);logo.setGravity(Gravity.CENTER);body.addView(logo);
    TextView subtitle=label("把喜欢的书，留在手边",15,muted);subtitle.setGravity(Gravity.CENTER);body.addView(subtitle);
    TextView start=action("＋  导入 TXT / EPUB",this::pick);round(start,accent,26);start.setTextColor(paper);
    LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(238),dp(54));lp.topMargin=dp(36);body.addView(start,lp);
@@ -117,7 +117,7 @@ public class Main extends Activity {
   }
   Arrays.sort(fs,(a,b)->Long.compare(prefs.getLong(b.getName()+"time",0),prefs.getLong(a.getName()+"time",0)));
   FrameLayout home=new FrameLayout(this);page.addView(home,new LinearLayout.LayoutParams(-1,0,1));ScrollView scroll=new ScrollView(this);home.addView(scroll,-1,-1);body.setPadding(dp(22),dp(24),dp(22),dp(20));scroll.addView(body);
-  LinearLayout header=box(true);body.addView(header);TextView logo=label("栖读",30,accent);logo.setTypeface(Typeface.SERIF,1);weight(header,logo);header.addView(action("＋ 导入",this::pick));
+  LinearLayout header=box(true);body.addView(header);TextView logo=label("栖读",30,accent);logo.setTypeface(Typeface.SERIF,Typeface.BOLD);weight(header,logo);header.addView(action("＋ 导入",this::pick));
   extras(body);
   for(int i=0;i<fs.length;i++){
    File f=fs[i];String k=f.getName(),name=prefs.getString(k+"name","未命名");

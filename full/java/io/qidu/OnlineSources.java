@@ -23,6 +23,12 @@ final class OnlineSources {
   final Source source;final JSONArray hits;final int chapters;
   Checked(Source source,JSONArray hits,int chapters){this.source=source;this.hits=hits;this.chapters=chapters;}
  }
+ static Checked searchShuhaige(String keyword)throws Exception{
+  Source source=ShuhaigeWebsiteAdapter.source();JSONArray rows=new JSONArray();
+  for(WebsiteAdapter.BookInfo book:Library.createAdapter(source).search(keyword))rows.put(new JSONObject()
+   .put("name",book.name).put("author",book.author).put("url",book.url).put("sourceId",source.id).put("sourceName",source.name).put("sourceHost",source.host));
+  return new Checked(source,rows,0);
+ }
  static void checkExisting(Source candidate,String existingRaw)throws Source.Invalid{
   if(existingRaw!=null&&!existingRaw.isEmpty()&&!existingRaw.equals(candidate.raw))throw new Source.Invalid("已有同名书源包含自定义配置，试用不会覆盖。请从已启用的原生在线来源搜索。");
  }

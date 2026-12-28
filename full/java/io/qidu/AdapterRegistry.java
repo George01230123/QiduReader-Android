@@ -8,7 +8,7 @@ final class AdapterRegistry {
     private final Map<String,WebsiteAdapter> adapters=new LinkedHashMap<>();
     AdapterRegistry(Collection<Source> sources)throws Exception{
         if(sources.size()>Library.MAX_SOURCES)throw new Source.Invalid("适配器超过书源数量上限");
-        for(Source source:sources)adapters.put(source.id,new LegadoWebsiteAdapter(source));
+        for(Source source:sources)adapters.put(source.id,Library.createAdapter(source));
     }
     WebsiteAdapter get(String id)throws Source.Invalid{
         WebsiteAdapter adapter=adapters.get(id);if(adapter==null)throw new Source.Invalid("书源适配器不存在或已移除");return adapter;

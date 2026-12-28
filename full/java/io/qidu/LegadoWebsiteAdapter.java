@@ -11,7 +11,8 @@ final class LegadoWebsiteAdapter implements WebsiteAdapter {
     private final Source source;
     private final Source.PageReader pages;
     private final JSONObject detailRules;
-    LegadoWebsiteAdapter(Source source)throws Exception{this(source,source::page);}
+    // Pagination must inspect navigation before Source removes it from chapter content.
+    LegadoWebsiteAdapter(Source source)throws Exception{this(source,source::catalogPage);}
     LegadoWebsiteAdapter(Source source,Source.PageReader pages)throws Exception{
         this.source=Objects.requireNonNull(source);this.pages=Objects.requireNonNull(pages);
         JSONObject raw=new JSONObject(source.raw);JSONObject info=raw.optJSONObject("ruleBookInfo");

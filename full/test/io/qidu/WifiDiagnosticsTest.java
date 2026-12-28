@@ -17,6 +17,31 @@ import static org.robolectric.Shadows.shadowOf;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk=34)
 public class WifiDiagnosticsTest {
+    @org.robolectric.annotation.Implements(LinkProperties.class)
+    public static class LegacyLink {
+        @org.robolectric.annotation.Implementation protected int getMtu(){throw new AssertionError("API29 MTU query on Android 8");}
+    }
+    @org.robolectric.annotation.Implements(RouteInfo.class)
+    public static class LegacyRoute {
+        @org.robolectric.annotation.Implementation protected boolean hasGateway(){throw new AssertionError("API29 route query on Android 8");}
+    }
+    @Test @Config(sdk=26,shadows={LegacyLink.class,LegacyRoute.class})
+    public void androidEightReportsDnsAndGatewayWithoutCallingApi29Methods()throws Exception{
+        ConnectivityManager manager=RuntimeEnvironment.getApplication().getSystemService(ConnectivityManager.class);
+        shadowOf(manager).setActiveNetworkInfo(ShadowNetworkInfo.newInstance(NetworkInfo.DetailedState.CONNECTED,
+            ConnectivityManager.TYPE_WIFI,0,true,true));
+        LinkProperties link=new LinkProperties();link.setInterfaceName("wlan0");
+        ReflectionHelpers.callInstanceMethod(link,"addDnsServer",ReflectionHelpers.ClassParameter.from(InetAddress.class,InetAddress.getByName("192.168.1.1")));
+        RouteInfo route=ReflectionHelpers.callConstructor(RouteInfo.class,
+            ReflectionHelpers.ClassParameter.from(IpPrefix.class,new IpPrefix(InetAddress.getByName("0.0.0.0"),0)),
+            ReflectionHelpers.ClassParameter.from(InetAddress.class,InetAddress.getByName("192.168.1.1")),
+            ReflectionHelpers.ClassParameter.from(String.class,"wlan0"));
+        link.addRoute(route);shadowOf(manager).setLinkProperties(manager.getActiveNetwork(),link);
+        String report=WifiDiagnostics.describe(manager);
+        assertTrue(report,report.contains("IPv4 默认路由：已配置 192.168.1.1"));
+        assertTrue(report,report.contains("DNS 服务器：192.168.1.1"));
+        assertTrue(report,report.contains("Android 8 不提供私人 DNS 状态接口"));
+    }
     @Test public void noHttpProxyDoesNotClaimVpnIsBypassed(){
         String report=WifiDiagnostics.describe(RuntimeEnvironment.getApplication().getSystemService(ConnectivityManager.class));
         assertTrue(report,report.contains("不表示绕过 VPN"));

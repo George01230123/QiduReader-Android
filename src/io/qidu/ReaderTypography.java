@@ -2,6 +2,7 @@
 package io.qidu;
 
 import android.graphics.*;
+import android.graphics.text.LineBreaker;
 import android.text.*;
 import android.text.style.*;
 import android.view.Gravity;
@@ -11,7 +12,7 @@ import android.widget.TextView;
 final class ReaderTypography {
     static void bind(Main m,TextView v,boolean heading,int width){
         ReaderStyle s=m.style;
-        v.setBreakStrategy(Layout.BREAK_STRATEGY_SIMPLE);
+        v.setBreakStrategy(LineBreaker.BREAK_STRATEGY_SIMPLE);
         v.setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_NONE);
         v.setTextSize(heading?s.titleSize:s.size);
         v.setTypeface(m.fonts.face(s.font,heading?Math.max(600,s.weight):s.weight));
@@ -25,7 +26,7 @@ final class ReaderTypography {
         v.setLineSpacing(Math.max(extra,-v.getTextSize()*.25f),1f);
         int align=heading?s.titleAlign:s.align;
         v.setGravity(Gravity.TOP|(align==1?Gravity.CENTER_HORIZONTAL:heading&&align==2?Gravity.RIGHT:Gravity.LEFT));
-        v.setJustificationMode(!heading&&align==2?Layout.JUSTIFICATION_MODE_INTER_WORD:Layout.JUSTIFICATION_MODE_NONE);
+        v.setJustificationMode(!heading&&align==2?LineBreaker.JUSTIFICATION_MODE_INTER_WORD:LineBreaker.JUSTIFICATION_MODE_NONE);
         int inset=heading?0:Math.min(Math.round(s.inset*v.getTextSize()),width/4);
         int gap=m.dp(s.paragraph);
         v.setPadding(inset,heading?m.dp(20):gap/2,0,heading?m.dp(10):gap-gap/2);

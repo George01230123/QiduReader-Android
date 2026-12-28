@@ -10,7 +10,7 @@ import java.util.regex.*;
 import javax.net.ssl.SSLException;
 import okhttp3.*;
 
-/** GET-only transport. Each hop resolves once and pins only vetted addresses. */
+/** Bounded GET and native search-form transport. Each hop pins only vetted addresses. */
 final class NetworkTransport {
     private NetworkTransport(){}
     interface Reader<T>{T read(Response response)throws Exception;}
@@ -35,6 +35,13 @@ final class NetworkTransport {
         return get(base,initial,trace,reader,null);
     }
     static <T>T get(OkHttpClient base,HttpUrl initial,Repository trace,Reader<T> reader,NetworkRoute route)throws Exception{
+        return request(base,initial,trace,reader,route,null);
+    }
+    static <T>T postForm(OkHttpClient base,HttpUrl initial,FormBody form,Repository trace,Reader<T> reader,NetworkRoute route)throws Exception{
+        if(form==null||form.size()>8||form.contentLength()>4096)throw new Source.Invalid("搜索表单超过安全限制");
+        return request(base,initial,trace,reader,route,form);
+    }
+    private static <T>T request(OkHttpClient base,HttpUrl initial,Repository trace,Reader<T> reader,NetworkRoute route,FormBody form)throws Exception{
         if(route!=null){route.check();base=route.apply(base);}
         trace.note(TlsPolicy.describe(base,initial.host()));
         HttpUrl url=initial;
@@ -58,8 +65,10 @@ final class NetworkTransport {
                     .readTimeout(base.readTimeoutMillis(),TimeUnit.MILLISECONDS)
                     .callTimeout(Math.max(1,Math.min(base.callTimeoutMillis(),TimeUnit.NANOSECONDS.toMillis(deadline-System.nanoTime()))),TimeUnit.MILLISECONDS)
                     .retryOnConnectionFailure(false).followRedirects(false).followSslRedirects(false).build();
-                Request request=new Request.Builder().url(url).header("User-Agent","Mozilla/5.0 (Android) QiduReader/0.4")
-                    .header("Referer",initial.newBuilder().encodedPath("/").query(null).fragment(null).build().toString()).build();
+                Request.Builder builder=new Request.Builder().url(url).header("User-Agent","Mozilla/5.0 (Android) QiduReader/0.4")
+                    .header("Referer",initial.newBuilder().encodedPath("/").query(null).fragment(null).build().toString());
+                if(form!=null)builder.post(form);
+                Request request=builder.build();
                 Call call=http.newCall(request);Source.CallGroup group=Source.currentGroup();if(group!=null)group.add(call);
                 trace.note("地址尝试 "+(index+1)+"/"+addresses.size()+" "+selected.getHostAddress());
                 try(Response response=route==null?call.execute():route.execute(call)){
@@ -67,6 +76,7 @@ final class NetworkTransport {
                     AddressHealth.success(host,selected);
                     if(response.isRedirect()){
                         url=Repository.redirect(url,response.header("Location"),hop);
+                        if(response.code()==301||response.code()==302||response.code()==303)form=null;
                         trace.note("重定向 "+redacted(url.toString()));break;
                     }
                     if((response.code()==408||response.code()>=500)&&repeated<2&&(group==null||!group.handlesRetries())&&response.header("Retry-After")==null){
