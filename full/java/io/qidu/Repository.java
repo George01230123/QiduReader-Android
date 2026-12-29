@@ -174,7 +174,8 @@ final class Repository extends okhttp3.EventListener {
         try{return Source.url(next.toString(),url.host());}
         catch(Source.Invalid e){throw new Source.Invalid("已拦截跨域或不安全的 HTTP 重定向，请使用最终 HTTPS JSON 直链。");}
     }
-    RuleStream.Result load(String raw)throws Failure{
+    RuleStream.Result load(String raw)throws Failure{return load(raw,null);}
+    RuleStream.Result load(String raw,RepositoryTransfer.Progress progress)throws Failure{
         trace.append("请求 URL ").append(NetworkTransport.redacted(raw)).append("\n遵循系统网络路由（可能经过 VPN） · 仅允许公网 HTTPS\n");
         try{
             HttpUrl url=address(raw);
@@ -182,13 +183,23 @@ final class Repository extends okhttp3.EventListener {
                 throw new Source.Invalid("网络已断开，请连接 Wi-Fi 或移动网络后重试。");
             NetworkRoute route=NetworkRoute.capture(connectivity);note(route.describe());
             OkHttpClient http=Source.client.newBuilder().connectTimeout(5,TimeUnit.SECONDS)
-                .readTimeout(25,TimeUnit.SECONDS).callTimeout(90,TimeUnit.SECONDS)
+                .readTimeout(25,TimeUnit.SECONDS).callTimeout(10,TimeUnit.MINUTES)
                 .addInterceptor(chain->{
                     Response response=chain.proceed(GitHubRepository.prepare(chain.request()));
                     try{GitHubRepository.check(response);return response;}
                     catch(Source.Invalid limited){response.close();throw limited;}
                 }).build();
-            return NetworkTransport.get(http,url,this,r->RuleStream.read(r.body().byteStream()),route);
+            note("仓库总时限 10 分钟；连续读取等待 25 秒；正文与 JSON 大小限制保持启用");
+            return NetworkTransport.get(http,url,this,response->{
+                try(RepositoryTransfer input=new RepositoryTransfer(response.body().byteStream(),response.body().contentLength(),progress)){
+                    try{
+                        RuleStream.Result result=RuleStream.read(input);
+                        result.transferredBytes=input.received();result.transferMillis=input.elapsedMillis();
+                        note("完整读取 "+result.transferredBytes+" 字节，耗时 "+result.transferMillis+" ms；JSON 校验 "+result.total+" 条，兼容 "+result.good.size()+" 条");
+                        return result;
+                    }catch(Exception error){note("本次正文已读取 "+input.received()+" 字节，耗时 "+input.elapsedMillis()+" ms；未导入部分结果");throw error;}
+                }
+            },route,600000);
         }catch(Exception e){
             String message=explainFailure(e);
             if(e instanceof UnknownHostException&&!(e instanceof Blocked)&&connectivity!=null&&connectivity.getActiveNetwork()==null)

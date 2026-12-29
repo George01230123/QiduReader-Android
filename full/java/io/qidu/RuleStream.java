@@ -15,6 +15,7 @@ final class RuleStream {
     static final class Result {
         final LinkedHashMap<String,Source> good=new LinkedHashMap<>();
         int total;
+        long transferredBytes,transferMillis;
         String reason="";
         private int used=2;
 

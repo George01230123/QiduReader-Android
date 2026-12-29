@@ -35,17 +35,21 @@ final class NetworkTransport {
         return get(base,initial,trace,reader,null);
     }
     static <T>T get(OkHttpClient base,HttpUrl initial,Repository trace,Reader<T> reader,NetworkRoute route)throws Exception{
-        return request(base,initial,trace,reader,route,null);
+        return get(base,initial,trace,reader,route,90000);
+    }
+    static <T>T get(OkHttpClient base,HttpUrl initial,Repository trace,Reader<T> reader,NetworkRoute route,long budgetMillis)throws Exception{
+        if(budgetMillis<1||budgetMillis>600000)throw new IllegalArgumentException("请求时限必须在 1 ms 至 10 分钟以内");
+        return request(base,initial,trace,reader,route,null,budgetMillis);
     }
     static <T>T postForm(OkHttpClient base,HttpUrl initial,FormBody form,Repository trace,Reader<T> reader,NetworkRoute route)throws Exception{
         if(form==null||form.size()>8||form.contentLength()>4096)throw new Source.Invalid("搜索表单超过安全限制");
-        return request(base,initial,trace,reader,route,form);
+        return request(base,initial,trace,reader,route,form,90000);
     }
-    private static <T>T request(OkHttpClient base,HttpUrl initial,Repository trace,Reader<T> reader,NetworkRoute route,FormBody form)throws Exception{
+    private static <T>T request(OkHttpClient base,HttpUrl initial,Repository trace,Reader<T> reader,NetworkRoute route,FormBody form,long budgetMillis)throws Exception{
         if(route!=null){route.check();base=route.apply(base);}
         trace.note(TlsPolicy.describe(base,initial.host()));
         HttpUrl url=initial;
-        long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(90);
+        long deadline=System.nanoTime()+TimeUnit.MILLISECONDS.toNanos(budgetMillis);
         for(int hop=0;;hop++){
             checkCancelled();
             if(route!=null)route.check();

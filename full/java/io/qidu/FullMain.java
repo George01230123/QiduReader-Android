@@ -489,7 +489,15 @@ public final class FullMain extends Main {
     void updateRepository(String url){updateRepository(url,url);}
     void updateRepository(String url,String fetchUrl){
         activeRepositoryUrl=url;activeRepositoryFetchUrl=fetchUrl;repositoryStatus(url,"更新中","");
-        run("读取书源仓库",()->review(repository().load(fetchUrl),url),result->{
+        run("读取书源仓库",()->{
+            final int taskId=request;final TextView status=runningStatus;
+            return review(repository().load(fetchUrl,(bytes,total,elapsed)->{
+                String size=String.format(Locale.ROOT,"%.2f",bytes/1048576.0);
+                String expected=total>=0?" / "+String.format(Locale.ROOT,"%.2f",total/1048576.0)+" MiB":" MiB";
+                String message="读取书源仓库…\n已接收 "+size+expected+" · "+String.format(Locale.ROOT,"%.0f",elapsed>0?bytes/1024.0*1000/elapsed:0)+" KiB/s\n最多 10 分钟，可取消；完整校验后才显示导入预览";
+                runOnUiThread(()->{if(request==taskId&&runningStatus==status&&status!=null)status.setText(message);});
+            }),url);
+        },result->{
             repositoryStatus(url,"已读取，等待确认",fetchUrl.equals(url)?"":"通过 GitHub 官方 API 读取");activeRepositoryUrl="";activeRepositoryFetchUrl="";result.run();
         });
     }
@@ -570,10 +578,16 @@ public final class FullMain extends Main {
     Runnable review(Map<String,Source> good,int scanned,String reason)throws Exception{
         return review(good,scanned,reason,"");
     }
-    Runnable review(RuleStream.Result result,String origin)throws Exception{return review(result.good,result.total,result.reason,origin);}
+    Runnable review(RuleStream.Result result,String origin)throws Exception{
+        String transfer=result.transferredBytes>0?String.format(Locale.ROOT,"完整读取 %.2f MiB，用时 %.1f 秒；已校验全部 %d 条记录。\n",result.transferredBytes/1048576.0,result.transferMillis/1000.0,result.total):"";
+        return review(result.good,result.total,result.reason,origin,transfer);
+    }
     Runnable review(Map<String,Source> good,int scanned,String reason,String origin)throws Exception{
+        return review(good,scanned,reason,origin,"");
+    }
+    Runnable review(Map<String,Source> good,int scanned,String reason,String origin,String transfer)throws Exception{
             long total=library.sourceCount();
-            StringBuilder msg=new StringBuilder("启用后，搜索词和阅读请求会发送至所选网站。\n");
+            StringBuilder msg=new StringBuilder(transfer+"启用后，搜索词和阅读请求会发送至所选网站。\n");
             for(Source s:good.values()){
                 boolean exists=library.sourceEntry(s.id)!=null;
                 if(!exists)total++;
