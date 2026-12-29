@@ -16,8 +16,8 @@ public final class DownloadApp extends Application {
     synchronized void initialize(){
         if(queue!=null)return;
         library=new Library(this);
-        try{library.installBuiltins();library.db.edit().remove("builtinInstallError").apply();}
-        catch(Source.Invalid error){library.db.edit().putString("builtinInstallError",error.getMessage()).apply();}
+        RetiredBuiltin.retire(library);
+        library.db.edit().remove("builtinInstallError").apply();
         queue=new DownloadQueue(library,()->{});
         connectivity=getSystemService(ConnectivityManager.class);
         NetworkRoute.applicationConnectivity=connectivity;

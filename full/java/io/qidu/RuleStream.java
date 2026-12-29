@@ -9,7 +9,7 @@ import org.json.JSONObject;
 
 /** Validate the whole document, retaining only one candidate and the bounded import preview. */
 final class RuleStream {
-    static final int MAX_BYTES=32*1024*1024;
+    static final int MAX_BYTES=64*1024*1024;
     private static final int MAX_RULE_CHARS=128*1024;
     private static final int MAX_PREVIEW=2*1024*1024;
     static final class Result {
@@ -46,7 +46,7 @@ final class RuleStream {
             int left=MAX_BYTES;
             @Override public int read(byte[] b,int off,int len)throws IOException{
                 int n=super.read(b,off,Math.min(len,left+1));
-                if(n>left)throw new Source.Invalid("仓库解压后超过 32 MiB，请选择较小的 JSON 文件");
+                if(n>left)throw new Source.Invalid("仓库解压后超过 64 MiB，请选择较小的 JSON 文件");
                 if(n>0)left-=n;
                 return n;
             }

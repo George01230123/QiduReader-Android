@@ -14,26 +14,19 @@ public class BuiltinUiTest {
   if(v instanceof TextView&&text.contentEquals(((TextView)v).getText()))return (TextView)v;
   if(v instanceof ViewGroup)for(int i=0;i<((ViewGroup)v).getChildCount();i++){TextView found=find(((ViewGroup)v).getChildAt(i),text);if(found!=null)return found;}return null;
  }
- @Test public void freshlyInstalledAppHasABuiltinSourceWithoutRepositoryRequest(){
-  boolean found=false;for(Library.SourceEntry entry:main.library.sources())if(entry.name.equals("17K 官方免费精选"))found=true;
-  assertTrue("packaged source should be seeded at application startup",found);
- }
- @Test public void builtInCatalogCanBeSearchedLocallyWithoutImport()throws Exception{
-  for(Library.SourceEntry entry:main.library.sources())main.library.removeSource(entry.id);
-  main.library.saveSource(new Source(CuratedWebsiteAdapterTest.rule()),true);
-  main.builtinBooks("仙侠");View root=main.panel.getWindow().getDecorView();
-  assertNotNull(find(root,"雨停以后  作者甲"));assertNotNull(find(root,"仙侠武侠 · 免费章节"));
-  assertNotNull(find(root,"查找精选书目"));assertNotNull(find(root,"全部"));
- }
- @Test public void restoreIsExplicitlyAvailableInSourceManagement(){
-  main.manage();assertNotNull(find(main.panel.getWindow().getDecorView(),"恢复已移除的内置书源"));
+ @Test public void noBundledCuratedSourceOrRestoreEntry(){
+  for(Library.SourceEntry entry:main.library.sources())assertNotEquals("17K 官方免费精选",entry.name);
+  main.manage();View root=main.panel.getWindow().getDecorView();
+  assertNull(find(root,"浏览内置免费精选"));assertNull(find(root,"恢复已移除的内置书源"));
+  assertNotNull(find(root,"书源仓库"));
+  assertThrows(java.io.FileNotFoundException.class,()->main.getAssets().open("builtin-sources.json"));
  }
  @Test public void defaultSearchSeparatesOnlineCapabilitiesFromTheCuratedIndex(){
   main.search();View root=main.panel.getWindow().getDecorView();
   assertNotNull(find(root,"笔趣阁7 · 原生在线试用"));
   assertNotNull(find(root,"起点 · 官网搜索（浏览器）"));
   assertNotNull(find(root,"番茄 · 官网搜索（浏览器）"));
-  assertNotNull(find(root,"21 本免费精选（本地书目检索）"));
+  assertNull(find(root,"21 本免费精选（本地书目检索）"));
  }
  @Test public void failedSearchIsNotPresentedAsNoMatchingBooks()throws Exception{
   Source source=OnlineSources.biquge();main.library.saveSource(source,true);

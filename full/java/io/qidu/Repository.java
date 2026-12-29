@@ -182,7 +182,12 @@ final class Repository extends okhttp3.EventListener {
                 throw new Source.Invalid("网络已断开，请连接 Wi-Fi 或移动网络后重试。");
             NetworkRoute route=NetworkRoute.capture(connectivity);note(route.describe());
             OkHttpClient http=Source.client.newBuilder().connectTimeout(5,TimeUnit.SECONDS)
-                .readTimeout(25,TimeUnit.SECONDS).callTimeout(60,TimeUnit.SECONDS).build();
+                .readTimeout(25,TimeUnit.SECONDS).callTimeout(90,TimeUnit.SECONDS)
+                .addInterceptor(chain->{
+                    Response response=chain.proceed(GitHubRepository.prepare(chain.request()));
+                    try{GitHubRepository.check(response);return response;}
+                    catch(Source.Invalid limited){response.close();throw limited;}
+                }).build();
             return NetworkTransport.get(http,url,this,r->RuleStream.read(r.body().byteStream()),route);
         }catch(Exception e){
             String message=explainFailure(e);

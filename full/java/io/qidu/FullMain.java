@@ -30,6 +30,7 @@ public final class FullMain extends Main {
     final Handler updateHandler=new Handler(Looper.getMainLooper());
     boolean updateBusy,autoQueued;
     String activeRepositoryUrl="";
+    String activeRepositoryFetchUrl="";
     interface Job<T>{T run()throws Exception;}
     interface Done<T>{void show(T t)throws Exception;}
 
@@ -175,7 +176,6 @@ public final class FullMain extends Main {
         refreshSourceStatus();
         parent.addView(sourceStatus,-1,-2);
         parent.addView(button("在线找书 · 原生与官网来源",this::search),-1,-2);
-        if(!library.str("builtinInstallError").isEmpty())parent.addView(label("内置书源安装失败："+library.str("builtinInstallError"),13,muted));
         LinearLayout row=box(true);
         weight(row,action("找书",this::search));
         weight(row,action("在线书架",this::books));
@@ -194,13 +194,15 @@ public final class FullMain extends Main {
     void fail(Exception e){
         String message=Repository.explain(e);
         final String retryRepository=activeRepositoryUrl;
+        final String retryFetch=activeRepositoryFetchUrl.isEmpty()?retryRepository:activeRepositoryFetchUrl;
         if(!activeRepositoryUrl.isEmpty()){
             repositoryStatus(activeRepositoryUrl,"失败",message);
             activeRepositoryUrl="";
+            activeRepositoryFetchUrl="";
         }
         if(isDestroyed()||isFinishing())return;
         AlertDialog.Builder alert=new AlertDialog.Builder(this).setTitle("未能完成").setMessage(message);
-        if(!retryRepository.isEmpty())alert.setPositiveButton("重试",(d,w)->updateRepository(retryRepository));
+        if(!retryRepository.isEmpty())alert.setPositiveButton("重试",(d,w)->updateRepository(retryRepository,retryFetch));
         else alert.setPositiveButton("知道了",null);
         if(!Repository.details(e).isEmpty())alert.setNeutralButton("诊断详情",(d,i)->
             new AlertDialog.Builder(this).setTitle("本次请求 · 查询参数已隐藏")
@@ -220,7 +222,7 @@ public final class FullMain extends Main {
         Dialog progress=panel;
         Source.CallGroup calls=new Source.CallGroup();activeCallGroups.add(calls);
         progress.setOnCancelListener(d->{request++;runningStatus=null;if(task!=null)task.cancel(true);calls.cancel();activeCallGroups.remove(calls);
-            if(!activeRepositoryUrl.isEmpty()){repositoryStatus(activeRepositoryUrl,"已取消","");activeRepositoryUrl="";}});
+            if(!activeRepositoryUrl.isEmpty()){repositoryStatus(activeRepositoryUrl,"已取消","");activeRepositoryUrl="";activeRepositoryFetchUrl="";}});
         task=worker.submit(()->{
             Source.enterCallGroup(calls);
             try{
@@ -255,9 +257,7 @@ public final class FullMain extends Main {
     void manage(){
         refreshSourceStatus();
         LinearLayout l=sheet("书源管理");
-        l.addView(label("可直接浏览内置免费精选，无需导入或更新仓库。导入规则可扩展来源；实时可用性以请求结果为准。",14,ink));
-        l.addView(button("浏览内置免费精选",this::builtinBooks));
-        l.addView(action("恢复已移除的内置书源",()->run("恢复内置书源",()->library.restoreBuiltins(),count->{toast("已恢复 "+count+" 个；现有配置和停用状态保持不变");manage();})));
+        l.addView(label("导入你信任的书源，或在在线找书中使用原生来源。仓库更新会先预览规则，确认后保存；实时可用性以请求结果为准。",14,ink));
         LinearLayout bar=box(true);l.addView(bar);
         weight(bar,action("本地 JSON",()->{
             closePanel();startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
@@ -455,6 +455,10 @@ public final class FullMain extends Main {
             String repositoryName=url.equals(TICKMAO_GITHUB_RAW)?"GitHub Raw · tickmao/Novel":HttpUrl.get(url).host();
             weight(row,label(repositoryName,14,ink));
             item.addView(label(HttpUrl.get(url).encodedPath(),12,muted));
+            String api=GitHubRepository.api(url);
+            if(api!=null)item.addView(action("从 GitHub 官方 API 读取",()->new AlertDialog.Builder(this).setTitle("改用同一仓库的官方 API？")
+                .setMessage("将从 api.github.com 读取同一仓库、版本和文件：\n"+api+"\n保留原地址，不自动切换。仍会校验完整 JSON，并在确认后才导入。GitHub 有匿名访问频率和文件大小限制。")
+                .setNegativeButton("取消",null).setPositiveButton("读取",(d,w)->updateRepository(url,api)).show()));
             String state=repositoryStatus(url);
             item.addView(label(state.isEmpty()?"未检测":state,12,state.startsWith("失败")||state.startsWith("failed")?0xffb04030:muted));
             row.addView(action("更新",()->new AlertDialog.Builder(this).setTitle("读取书源仓库？")
@@ -482,10 +486,11 @@ public final class FullMain extends Main {
             return true;
         },ignored->{new AlertDialog.Builder(this).setTitle("仓库检查完成").setMessage("已处理 "+done[0]+" 个仓库\n可读取："+success[0]+"\n失败："+failed[0]+"\n本次没有导入书源。请点对应仓库的更新按钮，预览并确认导入。原有书源保持不变。").setPositiveButton("关闭",(d,w)->repositories()).show();});
     }
-    void updateRepository(String url){
-        activeRepositoryUrl=url;repositoryStatus(url,"更新中","");
-        run("读取书源仓库",()->review(repository().load(url),url),result->{
-            repositoryStatus(url,"已读取，等待确认","");activeRepositoryUrl="";result.run();
+    void updateRepository(String url){updateRepository(url,url);}
+    void updateRepository(String url,String fetchUrl){
+        activeRepositoryUrl=url;activeRepositoryFetchUrl=fetchUrl;repositoryStatus(url,"更新中","");
+        run("读取书源仓库",()->review(repository().load(fetchUrl),url),result->{
+            repositoryStatus(url,"已读取，等待确认",fetchUrl.equals(url)?"":"通过 GitHub 官方 API 读取");activeRepositoryUrl="";activeRepositoryFetchUrl="";result.run();
         });
     }
     String repositoryStatus(String url){
@@ -578,9 +583,12 @@ public final class FullMain extends Main {
             if(total>Library.MAX_SOURCES)throw new Source.Invalid("最多保存 "+Library.MAX_SOURCES+" 个书源");
             if(good.size()<scanned)msg.append("\n跳过重复、超限或不支持的规则 ").append(scanned-good.size()).append(" 条 ").append(reason);
             return (Runnable)()->new AlertDialog.Builder(this).setTitle("导入 "+good.size()+" 个书源？")
-                .setMessage(msg).setNegativeButton("取消",null).setPositiveButton("导入",(d,i)->{
-                    run("保存书源",()->{library.saveSources(good.values(),true,origin);return good.size();},count->{toast("已保存 "+count+" 个书源");manage();});
+                .setMessage(msg).setOnCancelListener(d->repositoryReviewStatus(origin,"已取消导入",0)).setNegativeButton("取消",(d,i)->repositoryReviewStatus(origin,"已取消导入",0)).setPositiveButton("导入",(d,i)->{
+                    run("保存书源",()->{library.saveSources(good.values(),true,origin);return good.size();},count->{repositoryReviewStatus(origin,"已导入",count);toast("已保存 "+count+" 个书源");manage();});
                 }).show();
+    }
+    void repositoryReviewStatus(String origin,String status,int count){
+        if(library.db.getStringSet("sourceRepos",Collections.emptySet()).contains(origin))repositoryStatus(origin,status,count>0?count+" 个兼容书源已保存":"原有书源保持不变");
     }
     String lastQuery="";
     void search(){
@@ -625,7 +633,7 @@ public final class FullMain extends Main {
         l.addView(label("此候选的公网连接尚未验证成功。试用仅请求搜索页；有结果才保存来源，目录和正文分别在选书和阅读时加载。",13,muted));
         l.addView(button("起点 · 官网搜索（浏览器）",()->officialSearch("qidian",keyword.getText().toString())));
         l.addView(button("番茄 · 官网搜索（浏览器）",()->officialSearch("fanqie",keyword.getText().toString())));
-        l.addView(action("21 本免费精选（本地书目检索）",this::builtinBooks));l.addView(action("管理书源",this::manage));displaySheet(l);
+        l.addView(action("管理书源",this::manage));displaySheet(l);
     }
       void searchShuhaige(String keyword){
           String query=keyword.trim();if(query.isEmpty()||query.length()>80){toast("请输入 1 至 80 个字");return;}lastQuery=query;
@@ -681,34 +689,6 @@ public final class FullMain extends Main {
         query.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
         query.setOnEditorActionListener((v,i,e)->{if(i==3){go.run();return true;}return false;});
         l.addView(choices);l.addView(button("搜索",go));l.addView(action("管理书源",this::manage));displaySheet(l);
-    }
-    void builtinBooks(){builtinBooks("");}
-    void builtinBooks(String filter){
-        try{
-            CuratedWebsiteAdapter adapter=null;
-            for(Library.SourceEntry entry:library.sources())if(entry.enabled){
-                Source source=library.source(entry.id);
-                if(CuratedWebsiteAdapter.supports(source)){adapter=(CuratedWebsiteAdapter)library.adapter(entry.id);break;}
-            }
-            if(adapter==null)throw new Source.Invalid("内置精选已停用或移除，可在书源管理中启用或恢复。已有缓存仍可阅读。");
-            final CuratedWebsiteAdapter selectedAdapter=adapter;
-            LinearLayout l=sheet("内置免费精选");
-            l.addView(label("无需更新仓库。仅检索内置精选书目，非全站搜索；目录与正文直接访问 17K 官方网站，仅提供公开免费章节。",14,muted));
-            EditText keyword=entry("书名、作者或分类；留空浏览全部");keyword.setText(filter);l.addView(keyword);
-            l.addView(button("查找精选书目",()->builtinBooks(keyword.getText().toString().trim())));
-            HorizontalScrollView scroll=new HorizontalScrollView(this);LinearLayout categories=box(true);scroll.addView(categories);l.addView(scroll);
-            categories.addView(action("全部",this::builtinBooks));
-            for(String category:adapter.categories())categories.addView(action(category,()->builtinBooks(category)));
-            List<WebsiteAdapter.BookInfo> found=adapter.search(filter);
-            l.addView(label("找到 "+found.size()+" 本 · "+adapter.info().name,13,muted));
-            for(WebsiteAdapter.BookInfo book:found){
-                TextView row=action(book.name+"  "+book.author,()->{
-                    try{details(searchRows(Collections.singletonList(book)).getJSONObject(0));}catch(Exception error){fail(error);}
-                });row.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);l.addView(row);
-                l.addView(label(selectedAdapter.category(book.url)+" · 免费章节",13,muted));
-            }
-            l.addView(action("管理书源",this::manage));displaySheet(l);
-        }catch(Exception error){fail(error);}
     }
     void aggregate(List<String> sourceIds,String key){
         if(sourceIds.size()>50){toast("单次多源搜索最多 50 个来源。请先停用部分书源，或逐个搜索");return;}

@@ -56,6 +56,15 @@ public class RuleStreamTest {
                 return len;
             }
         };
-        assertTrue(assertThrows(Source.Invalid.class,()->RuleStream.read(endless)).getMessage().contains("32 MiB"));
+        assertTrue(assertThrows(Source.Invalid.class,()->RuleStream.read(endless)).getMessage().contains("64 MiB"));
+    }
+    @Test public void streamsRepositoryAboveOld32MiBLimitWithoutRetainingPadding()throws Exception {
+        InputStream padding=new InputStream(){
+            int left=38*1024*1024;
+            public int read(){if(left==0)return -1;left--;return ' ';}
+            public int read(byte[] b,int off,int len){if(left==0)return -1;int n=Math.min(left,len);java.util.Arrays.fill(b,off,off+n,(byte)' ');left-=n;return n;}
+        };
+        RuleStream.Result result=RuleStream.read(new SequenceInputStream(new ByteArrayInputStream(Demo.json.getBytes(StandardCharsets.UTF_8)),padding));
+        assertEquals(1,result.total);assertEquals(1,result.good.size());
     }
 }
