@@ -6,19 +6,20 @@
 
 | 版本 | 适合的阅读方式 | 安装包 | 校验 |
 | --- | --- | --- | --- |
-| **Full 0.4.0 正式版** | 本地书籍、在线找书、书源管理、章节下载 | [下载 Full APK](https://github.com/George01230123/QiduReader-Android/releases/download/v0.4.0/QiduReader-Full-0.4.0.apk) | [SHA-256](https://github.com/George01230123/QiduReader-Android/releases/download/v0.4.0/QiduReader-Full-0.4.0.apk.sha256) |
+| **Full 0.4.1 正式版** | 本地书籍、在线找书、书源管理、章节下载 | [下载 Full APK](https://github.com/George01230123/QiduReader-Android/releases/download/v0.4.1/QiduReader-Full-0.4.1.apk) | [SHA-256](https://github.com/George01230123/QiduReader-Android/releases/download/v0.4.1/QiduReader-Full-0.4.1.apk.sha256) |
 | Lite 0.3.5 | 仅读本地书籍，无联网权限 | [下载 Lite APK](https://github.com/George01230123/QiduReader-Android/releases/download/v0.3.5/QiduReader-Lite-0.3.5.apk) | [SHA-256](https://github.com/George01230123/QiduReader-Android/releases/download/v0.3.5/QiduReader-Lite-0.3.5.apk.sha256) |
 
 需要 Android 8.0 或更高版本。下载 .apk 安装即可。已安装同签名 Full 预览版的用户可直接覆盖升级，请保留应用数据。Full 和 Lite 可以同时安装，书架与阅读进度各自独立。
 
-[正式版说明](https://github.com/George01230123/QiduReader-Android/releases/tag/v0.4.0) · [全部版本](https://github.com/George01230123/QiduReader-Android/releases) · [Windows 版](https://github.com/George01230123/QiduReader)
+[正式版说明](https://github.com/George01230123/QiduReader-Android/releases/tag/v0.4.1) · [全部版本](https://github.com/George01230123/QiduReader-Android/releases) · [Windows 版](https://github.com/George01230123/QiduReader)
 
 ## 从哪里开始读
 
 - **导入本地书**　点首页「导入 TXT / EPUB」选择文件。原书会复制到应用私有目录，请保留原文件。
 - **找下载好的书**　Full 首页点「本地阅读」，即可看到导入的书和已缓存的网文。点书名接着读，点「目录」查看本机已有的章节。比如「本地 7 / 2367 章」表示手机里有 7 章。
 - **在线找书**　Full 首页点「找书」，输入书名或作者并选择来源。打开书籍目录后，可选择章节下载。在「下载管理」查看进度。
-- **批量检测书源**　在「书源 → 批量检测书源」输入准确书名，还可填写章节和正文关键词。检测会依次检查搜索、目录与正文，按阶段列出失败原因。某一章通过不保证整本书完整。
+- **批量检测书源**　在「书源 → 批量检测书源」输入准确书名，还可填写章节和正文关键词。检测会依次检查搜索、目录与正文，按阶段列出失败原因。检测完成后点「仅启用可用源」，核对数量后确认，其余书源（包括未检测的）将停用。某一章通过不保证整本书完整。
+- **自动换源与补章**　在在线书架打开目录，点「换源与补章」。原站停用或正文加载失败时，可从已启用的备用站点匹配同章。可检测目录缺号，或按目录位置下载缺少的正文。[换源与补章说明](docs/source-recovery-041.md)
 - **快速滚动**　长目录和书源列表右侧有灰色滑块，按住拖动或轻点轨道即可跳转。
 
 ## 书源与隐私
@@ -72,4 +73,4 @@ local.properties、Gradle 缓存和调试签名密钥不包含在交付包中。
 
 ## 验证与限制
 
-Full 0.4.0 的验收记录见[正式发布页](https://github.com/George01230123/QiduReader-Android/releases/tag/v0.4.0)。Lite 离线运行，Full 构建命令增加 -Pfull。构建使用 JDK 21、SDK 35。执行 .\gradlew.bat assembleRelease 可构建未签名版本，需另行签名。GitHub 发布的 APK 使用项目专用签名，私钥不包含在仓库中。EPUB 限常见可重排、无 DRM 的书籍，不支持完整 CSS 或手动编码切换。
+Full 0.4.1 的验收记录见[正式发布页](https://github.com/George01230123/QiduReader-Android/releases/tag/v0.4.1)。Lite 离线运行，Full 构建命令增加 -Pfull。构建使用 JDK 21、SDK 35。执行 .\gradlew.bat assembleRelease 可构建未签名版本，需另行签名。GitHub 发布的 APK 使用项目专用签名，私钥不包含在仓库中。EPUB 限常见可重排、无 DRM 的书籍，不支持完整 CSS 或手动编码切换。

@@ -74,6 +74,7 @@ final class CatalogReview {
         if(!Repository.details(error).isEmpty())l.addView(ui.action("本次请求诊断",()->new android.app.AlertDialog.Builder(ui)
             .setTitle("请求诊断 · 查询参数已隐藏").setMessage(Repository.details(error)).setPositiveButton("关闭",null).show()));
         l.addView(ui.action("分阶段网络诊断",()->ui.diagnose(old.url)));
+        l.addView(ui.button("从本地目录检测缺章",this::repairStored));
         l.addView(ui.button("重新获取目录",()->fetch(true)));
         l.addView(ui.action("返回原目录",()->ui.catalog(old)));
         l.addView(ui.action("取消本次下载",ui::closePanel));ui.displaySheet(l);
@@ -84,13 +85,30 @@ final class CatalogReview {
         l.addView(ui.label(audit.summary()+"\n"+note,14,ui.ink));
         l.addView(ui.label("缺号不代表正文缺失。同名不同链接会保留，正文下载后再校验。",13,ui.muted));
         l.addView(ui.button(mode<0?"保存目录并返回":mode==0?"继续下载全部可用章节":"按原选择继续下载",()->accept(false)));
+        if(!supplements.isEmpty()){
+            StringBuilder details=new StringBuilder("待补章节 · "+supplements.size()+" 条");
+            int shown=0;
+            for(int i=0;i<fresh.ids.size();i++)if(supplements.contains(fresh.ids.get(i))){
+                if(++shown>15){details.append("\n仅展示前 15 条");break;}
+                details.append("\n").append(fresh.name(i)).append(" · ").append(fresh.rows.optJSONObject(i).optString("originHost"));
+            }
+            l.addView(ui.label(details.toString(),14,ui.ink));
+        }
+        if(!supplements.isEmpty())l.addView(ui.button("保存目录并下载补章",()->{
+            List<Integer> rows=new ArrayList<>();
+            for(int i=0;i<fresh.ids.size();i++)if(supplements.contains(fresh.ids.get(i))&&!library.cached(fresh.ids.get(i)))rows.add(i);
+            ui.run("保存补章目录",()->{library.storeComplete(fresh);return true;},ok->{
+                if(ui.currentBook!=null&&ui.currentBook.id.equals(fresh.id)){ui.currentBook=fresh;ui.selected=fresh.ids.indexOf(ui.id);}
+                ui.enqueueDownloads(fresh,rows);
+            });
+        }));
         if(mode>=0&&!audit.abnormal.isEmpty()){
             l.addView(ui.button("只下载正常章节",()->accept(false,true)));
             l.addView(ui.button("只下载异常章节及跳号相邻章",()->accept(true)));
         }
         if(!audit.gaps.isEmpty())l.addView(ui.button("尝试修复缺章 · 从其他书源补齐",()->
             new android.app.AlertDialog.Builder(ui).setTitle("匹配其他书源？")
-                .setMessage("先核对书架中的同名书。若无法匹配，将向最多三个其他已启用站点发送书名查询。")
+                .setMessage("先核对书架中的同名书。若无法匹配，将向最多 15 条已启用的备用书源发送书名查询。")
                 .setNegativeButton("取消",null).setPositiveButton("继续",(d,i)->repair()).show()));
         LinearLayout row=ui.box(true);l.addView(row);
         ui.weight(row,ui.action("重新获取目录",()->fetch(true)));
@@ -101,6 +119,13 @@ final class CatalogReview {
             l.addView(ui.label(String.join("\n\n",audit.issues),14,ui.ink));
         }
         ui.displaySheet(l);
+    }
+    void repairStored(){
+        ui.run("检查已保存的目录",()->TocAudit.analyze(old.rows),result->{
+            audit=result;fresh=old;
+            if(audit.gaps.isEmpty()){ui.toast("未发现有前后章节可核对的缺号");ui.catalog(old);return;}
+            repair();
+        });
     }
     private void repair(){
         ui.run("匹配同名书的备用目录",()->{
@@ -127,39 +152,26 @@ final class CatalogReview {
                 if(checked>=5)break;
             }
             if(matched==0){
-                Set<String> tried=new HashSet<>();
-                for(Library.SourceEntry entry:library.sources()){
-                    if(!entry.enabled||entry.host.equals(old.host)||!tried.add(entry.host))continue;
-                    if(tried.size()>3)break;
-                    if(Thread.currentThread().isInterrupted())throw new InterruptedException();
+                Set<String> checkedHosts=new HashSet<>();
+                for(Library.SourceEntry entry:library.fallback.candidates(old,old.sourceId)){
+                    if(entry.host.equals(old.host)||checkedHosts.contains(entry.host))continue;
+                    SourceFallback.checkCancelled();
                     try{
-                        Source s=library.source(entry.id);
-                        JSONArray hits=ui.searchRows(library.adapter(s.id).search(old.title));
-                        JSONObject match=null;
-                        for(int i=0;i<hits.length();i++){
-                            JSONObject hit=hits.getJSONObject(i);
-                            if(!old.title.equals(hit.optString("name")))continue;
-                            String author=hit.optString("author");
-                            if(!old.author.isEmpty()&&!author.isEmpty()&&!old.author.equals(author))continue;
-                            if(match!=null){match=null;break;}
-                            match=hit;
-                        }
-                        if(match==null)continue;
-                        String url=match.getString("url");
-                        Catalog other=new Catalog(old.title,url,library.inspectCatalog(s,url).rows,s.id).metadata("",match.optString("author"));
+                        Catalog other=library.fallback.find(old,library.source(entry.id));
                         checked++;
                         JSONArray merged=TocRepair.merge(base,other);
+                        checkedHosts.add(entry.host);
                         if(merged.length()>base.ids.size()){
                             matched+=merged.length()-base.ids.size();
                             base=catalog(merged,base.sourceId);break;
                         }
-                    }catch(Exception error){if(Thread.currentThread().isInterrupted())throw new InterruptedException();}
+                    }catch(Exception error){SourceFallback.checkCancelled();}
                 }
             }
             if(matched>0){
                 audit=recheck(audit,base.rows);
                 fresh=catalog(audit.rows,base.sourceId);
-                for(int i=0;i<fresh.ids.size();i++)if(fresh.rows.getJSONObject(i).has("originSource")){
+                for(int i=0;i<fresh.ids.size();i++)if(fresh.rows.getJSONObject(i).has("originSource")&&!old.positions.containsKey(fresh.ids.get(i))){
                     audit.abnormal.add(i);supplements.add(fresh.ids.get(i));
                 }
                 audit.issue("C","匹配 "+matched+" 条补章候选，下载成功并通过正文校验后才计为完成。");

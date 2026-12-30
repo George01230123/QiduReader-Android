@@ -18,6 +18,7 @@ import java.util.*;
 final class Library implements AutoCloseable {
     private final Context applicationContext;
     final SharedPreferences db;
+    final SourceFallback fallback=new SourceFallback(this);
     final File root;
     final SourceDatabase sourceHelper;
     final SQLiteDatabase sourceDb;
@@ -612,15 +613,26 @@ final class Library implements AutoCloseable {
         if(!source.host.equals(row.optString("originHost")))throw new Source.Invalid("补章书源已变更");
         return source;
     }
+    String cachedHost(String chapter){
+        try(Cursor row=sourceDb.rawQuery("SELECT s.host FROM chapter_hashes h JOIN sources s ON s.id=h.source_id WHERE h.chapter_id=?",new String[]{chapter})){
+            return row.moveToFirst()?row.getString(0):"";
+        }
+    }
     String prepare(Catalog c,int index)throws Exception{return prepareForDownload(c,index,null);}
     String prepareForDownload(Catalog c,int index,String taskId)throws Exception{
         String k=c.ids.get(index);
         synchronized(lock(k)){
             if(!cached(k)){
                 if(taskId!=null&&!downloadTaskActive(taskId))throw new InterruptedIOException();
-                Source source=chapterSource(c,index);
-                String address=c.rows.getJSONObject(index).getString("url");
-                String text=chapterText(source,c.name(index),address);
+                Source source;String text;
+                try{
+                    source=chapterSource(c,index);
+                    text=chapterText(source,c.name(index),c.rows.getJSONObject(index).getString("url"));
+                    Source.validateChapter(c.name(index),text);
+                }catch(Exception failure){
+                    fallback.recover(c,index,taskId,failure);
+                    return k;
+                }
                 saveChapter(c,index,taskId,text,source.id,false);
             }
         }
@@ -635,8 +647,15 @@ final class Library implements AutoCloseable {
             Catalog from=task.alternate.isEmpty()?c:load(task.alternate);
             int pos=from==c?index:match(c,index,from);
             synchronized(this){space(1024*1024);}
-            Source actual=chapterSource(from,pos);
-            String text=chapterText(actual,from.name(pos),from.rows.getJSONObject(pos).getString("url"));
+            Source actual;String text;
+            try{
+                actual=chapterSource(from,pos);
+                text=chapterText(actual,from.name(pos),from.rows.getJSONObject(pos).getString("url"));
+                Source.validateChapter(from.name(pos),text);
+            }catch(Exception failure){
+                if(task.replace||from!=c)throw failure;
+                return fallback.recover(c,index,task.id,failure);
+            }
             return saveChapter(c,index,task.id,text,actual.id,task.replace);
         }
     }
@@ -647,7 +666,7 @@ final class Library implements AutoCloseable {
         if(!replace&&cached(k))return 0;
         // Foreground reading must reject error pages before they become durable offline content too.
         Source.validateChapter(c.name(index),text);
-        boolean verify=taskId!=null||c.rows.getJSONObject(index).has("originSource");
+        boolean verify=taskId!=null||!Objects.equals(sourceId,c.sourceId)||c.rows.getJSONObject(index).has("originSource");
         String digest=key(text.trim());
         if(verify&&DatabaseUtils.longForQuery(sourceDb,
             "SELECT COUNT(*) FROM chapter_hashes WHERE catalog_id=? AND digest=? AND chapter_id<>?",new String[]{c.id,digest,k})>0)

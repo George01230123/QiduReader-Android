@@ -828,7 +828,9 @@ public final class FullMain extends Main {
         weight(info,label(c.host+" · "+c.ids.size()+" 章",13,muted));
         info.addView(action("选章下载",()->selectDownloadChapters(c)));
         info.addView(action("更新目录",()->refresh(c)));
-        l.addView(action("作品信息",()->bookInformation(c)));
+        LinearLayout tools=box(true);l.addView(tools);
+        weight(tools,action("作品信息",()->bookInformation(c)));
+        weight(tools,button("换源与补章",()->repairOptions(c)));
         LinearLayout quick=box(true);l.addView(quick);
         weight(quick,button(curated?"一键下载免费章节":"一键下载全部章节",()->batch(c,0,0,0)));
         quick.addView(action("更多下载",()->modes(c)));
@@ -842,7 +844,12 @@ public final class FullMain extends Main {
             public long getItemId(int i){return matches.get(i);}
             public View getView(int i,View old,ViewGroup parent){
                 i=matches.get(i);String k=c.ids.get(i);
-                TextView row=label((last.equals(k)?"在读  ":"")+c.name(i)+(c.rows.optJSONObject(i).has("originHost")?" · "+c.rows.optJSONObject(i).optString("originHost"):"")+(library.cached(k)?"   · 已缓存":""),16,last.equals(k)?accent:ink);
+                boolean saved=library.cached(k);
+                String actual=saved?library.cachedHost(k):"";
+                String origin=c.rows.optJSONObject(i).optString("originHost");
+                String alternate=!origin.isEmpty()?" · 补章 "+origin:"";
+                if(!actual.isEmpty()&&!actual.equals(c.host)&&!actual.equals(origin))alternate=" · 换源 "+actual;
+                TextView row=label((last.equals(k)?"在读  ":"")+c.name(i)+alternate+(saved?"   · 已缓存":""),16,last.equals(k)?accent:ink);
                 row.setMinHeight(dp(52));return row;
             }
         };
@@ -862,6 +869,40 @@ public final class FullMain extends Main {
         });
         fill.run();
         l.addView(view,new LinearLayout.LayoutParams(-1,0,1));showSheet(l,-1);
+    }
+    void repairOptions(Catalog c){
+        LinearLayout l=sheet("换源与补章");
+        Switch automatic=new Switch(this);automatic.setText("自动换源 · 所有在线书籍");
+        automatic.setChecked(library.db.getBoolean("autoSwitch",false));
+        automatic.setOnCheckedChangeListener((v,on)->library.db.edit().putBoolean("autoSwitch",on).apply());
+        l.addView(automatic);
+        l.addView(label("原书源停用、请求失败或正文校验失败时，向最多 15 条已启用的备用书源发送书名，核对作品和章节后再保存。已有缓存优先，本地阅读不会联网。",14,muted));
+        l.addView(button("检测并补齐目录缺章",()->new CatalogReview(this,c,-1,0,0).repairStored()));
+        l.addView(label("补齐本地正文 · 按目录位置，从 1 开始。仅下载所选范围内未缓存的章节。",14,muted));
+        EditText first=entry("起始位置"),last=entry("结束位置");
+        for(EditText field:new EditText[]{first,last}){field.setInputType(InputType.TYPE_CLASS_NUMBER);l.addView(field);}
+        int next=Math.max(0,c.ids.indexOf(library.str("last:"+c.id)));
+        int begin=next;
+        while(next<c.ids.size()&&library.cached(c.ids.get(next)))next++;
+        if(next==c.ids.size()){
+            next=0;
+            while(next<begin&&library.cached(c.ids.get(next)))next++;
+            if(next==begin)next=c.ids.size();
+        }
+        if(next<c.ids.size()){
+            first.setText(String.valueOf(next+1));last.setText(String.valueOf(next+1));
+            l.addView(label("下一处未缓存 · "+c.name(next),14,ink));
+        }
+        l.addView(button("补齐所选正文",()->{
+            try{
+                int a=Integer.parseInt(first.getText().toString()),b=Integer.parseInt(last.getText().toString());
+                if(a<1||b<a||b>c.ids.size()){toast("请输入 1 至 "+c.ids.size()+" 的有效范围");return;}
+                List<Integer> rows=new ArrayList<>();
+                for(int i=a-1;i<b;i++)rows.add(i);
+                enqueueDownloads(c,rows);
+            }catch(NumberFormatException e){toast("请输入有效目录位置");}
+        }));
+        l.addView(button("返回目录",()->catalog(c)));displaySheet(l);
     }
     void bookInformation(Catalog c){
         LinearLayout l=sheet(c.title);
@@ -1007,6 +1048,8 @@ public final class FullMain extends Main {
         closePanel();
         if(book!=null){navigation.remember();save();epoch++;book.close();book=null;id=null;list=null;back=-1;footnote=false;}
         currentBook=c;selected=i;
+        String actual=library.cachedHost(key);
+        if(!actual.isEmpty()&&!actual.equals(c.host))toast("本章来源 · "+actual);
         library.db.edit().putString("last:"+c.id,key).putLong("time:"+c.id,System.currentTimeMillis()).apply();
         prefs.edit().putString(key+"name",c.name(i)).apply();
         super.open(key);

@@ -7,7 +7,7 @@ final class BatchCheck {
     static final String[] STAGES={"搜索失败","无同名书","目录失败","无匹配章节","正文失败","正文不匹配","可用"};
     static final int PASS=6;
     int stage;
-    String detail="";
+    String detail="",fingerprint="";
     void check(WebsiteAdapter adapter,String title,String chapter,String marker)throws Exception{
         List<WebsiteAdapter.BookInfo> books=adapter.search(title);
         stage=1;
