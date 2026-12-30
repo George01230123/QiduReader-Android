@@ -10,8 +10,9 @@ import okhttp3.*;
 
 /** One in-memory diagnostic per import. Never send URLs, tokens or DNS results to logcat. */
 final class Repository extends okhttp3.EventListener {
-    private static final ExecutorService resolver=new ThreadPoolExecutor(0,3,20,TimeUnit.SECONDS,
-        new SynchronousQueue<>(),r->{Thread t=new Thread(r,"repository-dns");t.setDaemon(true);return t;});
+    private static final ExecutorService resolver=new ThreadPoolExecutor(3,3,20,TimeUnit.SECONDS,
+        new ArrayBlockingQueue<>(6),r->{Thread t=new Thread(r,"repository-dns");t.setDaemon(true);return t;});
+    static { ((ThreadPoolExecutor)resolver).allowCoreThreadTimeOut(true); }
     static final class Blocked extends UnknownHostException {
         final List<String> addresses;
         final boolean benchmarkAddress;

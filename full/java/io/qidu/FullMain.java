@@ -41,7 +41,7 @@ public final class FullMain extends Main {
         io.execute(()->syncPersonalOnlineLibrary());
         if(getIntent().getBooleanExtra("showSources",false))manage();
     }
-    @Override protected void onDestroy(){nearby.clear();request++;updateHandler.removeCallbacksAndMessages(null);worker.shutdownNow();for(Source.CallGroup calls:activeCallGroups)calls.cancel();activeCallGroups.clear();super.onDestroy();}
+    @Override protected void onDestroy(){if(batch!=null)batch.stop();nearby.clear();request++;updateHandler.removeCallbacksAndMessages(null);worker.shutdownNow();for(Source.CallGroup calls:activeCallGroups)calls.cancel();activeCallGroups.clear();super.onDestroy();}
     @Override protected void onResume(){
         super.onResume();
         if(library==null||autoQueued||!prefs.getBoolean("automaticUpdateCheck",false))return;
@@ -254,6 +254,7 @@ public final class FullMain extends Main {
         EditText e=new EditText(this);e.setTextColor(ink);e.setHintTextColor(muted);e.setHint(hint);
         e.setSingleLine();e.setMinHeight(dp(50));return e;
     }
+    private BatchDialog batch;
     void manage(){
         refreshSourceStatus();
         LinearLayout l=sheet("书源管理");
@@ -268,7 +269,9 @@ public final class FullMain extends Main {
         weight(actions,action("书源仓库",this::repositories));
         weight(actions,action("导出规则 JSON",this::exportBackup));
         weight(actions,action("导出来源记录",this::exportSourceMetadata));
-        l.addView(button("网络诊断",this::networkDiagnostics));
+        LinearLayout checks=box(true);l.addView(checks);
+        weight(checks,action("网络诊断",this::networkDiagnostics));
+        weight(checks,action("批量检测书源",()->{batch=new BatchDialog(this);batch.show();}));
         List<Library.SourceEntry> all=new ArrayList<>(library.sources());
         all.sort((a,b)->Integer.compare(sourcePriority(b.id),sourcePriority(a.id)));
         String demoId=Library.sourceId(Source.DEMO,"栖读示例 · 离线");
