@@ -1,51 +1,35 @@
 # 栖读 · Qidu Reader for Android
 
-**[下载 Full 书源版 · 0.4.0-preview31](https://github.com/George01230123/QiduReader-Android/releases/download/v0.4.0-preview31/QiduReader-Full-0.4.0-preview31.apk)**
+栖读是一款 Android 阅读器。你可以导入 TXT 和 EPUB，调整排版、做笔记，也可以在 Full 版中搜索网文、按章下载，离线继续阅读。
 
-[preview31 本地阅读与滚动条](docs/local-reading-preview31.md) · [preview30 批量检测与《蛊真人》实测](docs/batch-preview30.md) · [preview29 小说书源兼容性与真机验收](docs/lcfyn-preview29.md) · [preview28 Lcfyn完整仓库更新](docs/lcfyn-repository-preview28.md) · [preview27 仓库更新与精选移除](docs/repositories-preview27.md) · [preview26 下载与离线验收](docs/download-offline-preview26.md) · [preview25 原生搜索与真机验收](docs/native-search-preview25.md) · [TLS审计、真实测试与未完成项](docs/tls-audit-preview23.md) · [搜索修复与未解决的连接故障](docs/search-fix-2026-12-27.md) · [在线找书能力与限制](docs/online-preview21.md) · [VPN / Wi-Fi 网络修复与实测范围](docs/network-preview19.md) · 长按正文可选字、高亮和记笔记，点击底部百分比可查看进度与历史。
+## 下载安装
 
-[阅读排版与字体说明](docs/reader-preview12.md) · 网络故障定位与实测范围见 [网络专项报告](docs/network-preview16.md) · 阅读时点「菜单 → 排版」即可调整当前页面。
+| 版本 | 适合的阅读方式 | 安装包 | 校验 |
+| --- | --- | --- | --- |
+| **Full 0.4.0 正式版** | 本地书籍、在线找书、书源管理、章节下载 | [下载 Full APK](https://github.com/George01230123/QiduReader-Android/releases/download/v0.4.0/QiduReader-Full-0.4.0.apk) | [SHA-256](https://github.com/George01230123/QiduReader-Android/releases/download/v0.4.0/QiduReader-Full-0.4.0.apk.sha256) |
+| Lite 0.3.5 | 仅读本地书籍，无联网权限 | [下载 Lite APK](https://github.com/George01230123/QiduReader-Android/releases/download/v0.3.5/QiduReader-Lite-0.3.5.apk) | [SHA-256](https://github.com/George01230123/QiduReader-Android/releases/download/v0.3.5/QiduReader-Lite-0.3.5.apk.sha256) |
 
-Full 首页进入「在线找书 · 原生与官网来源」，输入书名或作者后点「书海阁 · 原生在线搜索」。搜索结果在应用内打开目录和正文；来源在首次成功搜索后保存，可继续参与单源及多源搜索。preview25 已在 Mate50 的 Wi-Fi 上完成《蛊真人》的搜索、目录、第一章和第二章验收，详见[原生搜索与真机记录](docs/native-search-preview25.md)。笔趣阁7候选仍未证明恢复，起点、番茄仍为浏览器入口；preview27 已移除原装的21本免费精选及其入口。网站可用性以当次请求为准。支持本地 TXT、EPUB、导入书源及现有下载管理。[下载说明](docs/preview.md)
+需要 Android 8.0 或更高版本。下载 .apk 安装即可。已安装同签名 Full 预览版的用户可直接覆盖升级，请保留应用数据。Full 和 Lite 可以同时安装，书架与阅读进度各自独立。
 
-preview31 在首页「导入 TXT / EPUB」下方新增「本地阅读」，可继续阅读已下载章节。长页面右侧的灰色滑块支持拖动和点击轨道跳转。
+[正式版说明](https://github.com/George01230123/QiduReader-Android/releases/tag/v0.4.0) · [全部版本](https://github.com/George01230123/QiduReader-Android/releases) · [Windows 版](https://github.com/George01230123/QiduReader)
 
-preview30 在「书源 → 批量检测书源」按书名逐条检查搜索、目录与正文。可填写章节和正文关键词，排除同名书、错误目录和无关内容。检测结果仅适用于当次网络和指定作品。
+## 从哪里开始读
 
-preview29 对同一份 Lcfyn 快照可导入 557 个去重小说书源。批量导入超过 50 条时，新书源默认关闭，请在书源管理中按需开启。兼容规则数不代表在线可用站点数。
+- **导入本地书**　点首页「导入 TXT / EPUB」选择文件。原书会复制到应用私有目录，请保留原文件。
+- **找下载好的书**　Full 首页点「本地阅读」，即可看到导入的书和已缓存的网文。点书名接着读，点「目录」查看本机已有的章节。比如「本地 7 / 2367 章」表示手机里有 7 章。
+- **在线找书**　Full 首页点「找书」，输入书名或作者并选择来源。打开书籍目录后，可选择章节下载。在「下载管理」查看进度。
+- **批量检测书源**　在「书源 → 批量检测书源」输入准确书名，还可填写章节和正文关键词。检测会依次检查搜索、目录与正文，按阶段列出失败原因。某一章通过不保证整本书完整。
+- **快速滚动**　长目录和书源列表右侧有灰色滑块，按住拖动或轻点轨道即可跳转。
 
-preview28 为大仓库单独提供最长10分钟传输预算与字节进度。Mate50 Wi-Fi 已完整读取Lcfyn的6667条记录、保存31条兼容书源；冷启动后导出逐项核对一致。请在该仓库中选择「从 GitHub 官方 API 读取」。[完整验收记录](docs/lcfyn-repository-preview28.md)
+## 书源与隐私
 
-preview27 为 GitHub Raw / jsDelivr 中可识别的 GitHub 仓库增加「从 GitHub 官方 API 读取」，保留原地址，预览确认后才导入。Mate50 Wi-Fi 已验证 aoaostar 读取并保存18条兼容规则、tickmao 官方 API 读取并保存1条兼容规则。原 Raw/CDN 地址仍可能握手重置，导入成功也不代表网站已验证可用。[验收与限制](docs/repositories-preview27.md)
+Full 支持本地 JSON 和在线书源仓库。一次导入超过 50 条时，新书源默认关闭，已有启停选择保留。请只使用可信且有权访问的书源。选中的网站会收到搜索词和阅读请求，批量检测范围若包含停用书源，也会向其发出请求。栖读不托管书源，网站收录、连通性和目录质量可能变化。
 
-preview26 修复手动选章加入队列后不启动的问题。Mate50 已验证第三至第七章下载、关闭 Wi-Fi 与移动数据后的离线前后翻章，以及结束进程重启后45.01%进度恢复。[验证记录](docs/download-offline-preview26.md)
+Full 自动检查更新默认关闭，可在首页设置中开启。应用不会静默安装。Lite 无联网权限。
 
-**[下载 Lite 离线版 · 0.3.5（49 KB）](https://github.com/George01230123/QiduReader-Android/releases/download/v0.3.5/QiduReader-Lite-0.3.5.apk)**
+[本地阅读与滚动条](docs/local-reading-preview31.md) · [批量检测实测](docs/batch-preview30.md) · [书源兼容范围](docs/lcfyn-preview29.md) · [离线下载](docs/download-offline-preview26.md) · [排版与字体](docs/reader-preview12.md)
 
-只读本地 TXT 和 EPUB，选 Lite。无联网权限。首页「书源」可打开已安装的 Full，设置里也可以直接下载 Full。
-
-两个版本需要 Android 8.0 及以上，可同时安装。书架、书签和进度互相独立。保留原书和原应用，避免丢失进度。只安装 .apk 文件，.sha256 文件用于校验。
-
-[Full 校验值](https://github.com/George01230123/QiduReader-Android/releases/download/v0.4.0-preview31/QiduReader-Full-0.4.0-preview31.apk.sha256) · [Lite 校验值](https://github.com/George01230123/QiduReader-Android/releases/download/v0.3.5/QiduReader-Lite-0.3.5.apk.sha256) · [全部版本](https://github.com/George01230123/QiduReader-Android/releases)
-阅读页顶部有小书签标签，点击后会显示较大的成功提示。阅读方式和更新选项位于主页面右下角设置。Full 自动更新默认关闭。用户开启后，仅在书架显示且满 24 小时检查一次，不在后台定时运行；只显示下载页，由用户决定是否安装。Lite 始终离线。
-
-![书架右下角的设置入口](docs/home-settings.png)
-
-![阅读方式与自动更新选项，自动检查默认关闭](docs/settings.png)
-
-![阅读页顶部的小书签标签](docs/bookmark-control.png)
-
-![点击后显示的成功提示](docs/bookmark-confirmation.png)
-
-
-
-## Full
-
-点书架底部绿色「书源」进入管理。Lite 会尝试打开已安装的 Full，尚未安装时提供下载按钮。两个版本的书架独立。Full 可试读离线示例《雨停以后》。只导入可信且获授权的书源，网站会收到访问及搜索请求。栖读不托管书源，也不代你验证网站授权。Full 支持 Legado JSON 的有限安全子集，包括数组批量导入、HTTPS 地址导入、手动书源仓库、规则 JSON 导出、SQLite 本地保存、同域多书源、基础 CSS 选择器和最多 50 个来源并行搜索。书源总量上限 5000，每次导入上限 2000 条、文件上限 2 MiB。XPath、复杂 JSONPath、正则规则、动态页面、脚本、登录和自定义请求头暂不支持。详见[使用说明](docs/preview.md)及[示例 JSON](docs/sample-source.json)。
-
-[Windows 版](https://github.com/George01230123/QiduReader)独立维护。旧调试签名包无法直接覆盖正式版。尚未在 F-Droid 上架。
-
-## 当前功能
+## 本地阅读功能
 
 - 系统文件选择器导入 TXT / EPUB。应用复制一份到私有目录，仅访问所选文件，不扫描全盘。
 - 用原始文件 SHA-256 去重，原书文件移动或改名后，应用副本仍可阅读。
@@ -60,13 +44,13 @@ preview26 修复手动选章加入队列后不启动的问题。Mate50 已验证
 
 ## 构建
 
-需要 JDK 17 或更新版本与 Android SDK Platform 35。设置 JAVA_HOME、ANDROID_HOME 后，在 Windows PowerShell 运行：
+需要 JDK 17 或更新版本与 Android SDK Platform 35。设置 JAVA_HOME、ANDROID_HOME 后，可在 Windows PowerShell 中构建。以下命令默认构建 Lite，构建 Full 时给 Gradle 命令加上 -Pfull。
 
 ```powershell
 .\build.ps1
 ```
 
-此命令先运行 JVM 回归测试，再构建调试 APK。独立命令为：
+此命令先运行 JVM 回归测试，再构建调试 APK。也可单独运行以下命令。
 
 ```powershell
 .\gradlew.bat test assembleDebug
@@ -88,4 +72,4 @@ local.properties、Gradle 缓存和调试签名密钥不包含在交付包中。
 
 ## 验证与限制
 
-新版验证详见 [测试记录](docs/preview.md)。Lite 离线运行，Full 构建命令增加 -Pfull。构建使用 JDK 21、SDK 35。执行 .\gradlew.bat assembleRelease 可构建未签名版本，需另行签名。GitHub 发布的 APK 使用项目专用签名，私钥不包含在仓库中。EPUB 限常见可重排、无 DRM 的书籍，不支持完整 CSS 或手动编码切换。
+Full 0.4.0 的验收记录见[正式发布页](https://github.com/George01230123/QiduReader-Android/releases/tag/v0.4.0)。Lite 离线运行，Full 构建命令增加 -Pfull。构建使用 JDK 21、SDK 35。执行 .\gradlew.bat assembleRelease 可构建未签名版本，需另行签名。GitHub 发布的 APK 使用项目专用签名，私钥不包含在仓库中。EPUB 限常见可重排、无 DRM 的书籍，不支持完整 CSS 或手动编码切换。
