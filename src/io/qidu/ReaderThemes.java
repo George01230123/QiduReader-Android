@@ -391,7 +391,7 @@ final class ReaderThemes {
                 }
             });
         }
-        ScrollView scroll=new ScrollView(host);scroll.addView(form);
+        ScrollView scroll=new ScrollGrip.Pane(host);scroll.addView(form);
         AlertDialog dialog=new AlertDialog.Builder(host).setTitle("自定义颜色 · #RRGGBB").setView(scroll)
             .setPositiveButton("应用",null).setNegativeButton("取消",null).show();
         dialog.getButton(-1).setOnClickListener(v->{

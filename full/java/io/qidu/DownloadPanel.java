@@ -103,7 +103,7 @@ final class DownloadPanel {
         limit=action("",this::presets);
         screen.round(limit,screen.card,12);sheet.addView(limit,-1,-2);
         limit.setText("并发上限 "+queue.limit()+" 章 · 调整下载速度");
-        list=new ListView(screen);list.setDivider(null);list.setDividerHeight(screen.dp(8));
+        list=new ScrollGrip.Rows(screen);list.setDivider(null);list.setDividerHeight(screen.dp(8));
         list.setAdapter(adapter);list.setPadding(0,screen.dp(10),0,screen.dp(8));
         sheet.addView(list,new LinearLayout.LayoutParams(-1,0,1));
         screen.showSheet(sheet,-1);dialog=screen.panel;

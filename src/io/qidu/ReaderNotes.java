@@ -93,7 +93,7 @@ final class ReaderNotes {
         l.addView(bar);
         EditText search=input(notes?"搜索正文、标签或章节":"搜索摘录、备注或章节",filter,1,128);
         l.addView(search);
-        ListView list=new ListView(m);list.setDivider(null);
+        ListView list=new ScrollGrip.Rows(m);list.setDivider(null);
         l.addView(list,new LinearLayout.LayoutParams(-1,0,1));
         TextView empty=m.label("没有匹配记录",15,m.muted);l.addView(empty);list.setEmptyView(empty);
         ArrayList<JSONObject> found=new ArrayList<>();
@@ -175,7 +175,7 @@ final class ReaderNotes {
         head.addView(m.action("取消",done));
         m.weight(head,brief(mark?"编辑书签":note?"阅读笔记":"高亮和批注",17,m.ink,1));
         l.addView(head);
-        ScrollView scroll=new ScrollView(m);LinearLayout fields=m.box(false);scroll.addView(fields);
+        ScrollView scroll=new ScrollGrip.Pane(m);LinearLayout fields=m.box(false);scroll.addView(fields);
         l.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         fields.addView(brief(location(item)+" · "+time(item),13,m.muted,2));
         EditText name=input("书签名称",item.optString("name"),1,80);
@@ -273,7 +273,7 @@ final class ReaderNotes {
             button.setPadding(0,0,0,0);m.weight(buttons,button);
         }
         l.addView(buttons);
-        ScrollView scroll=new ScrollView(m);scroll.addView(copy);l.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        ScrollView scroll=new ScrollGrip.Pane(m);scroll.addView(copy);l.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         showPanel(l);
         copy.post(()->{
             copy.requestFocus();

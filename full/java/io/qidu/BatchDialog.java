@@ -53,7 +53,7 @@ final class BatchDialog {
         TextView note=new TextView(app);
         note.setText("仅在 Wi-Fi 下检测。所选范围内含停用书源时也会向其发送书名，不改变启停状态。逐条核对书名、目录和至少 300 个非空白字符的正文。请保持窗口打开，可能消耗较多流量。");
         panel.addView(note);
-        ScrollView scroll=new ScrollView(app);scroll.addView(panel);
+        ScrollView scroll=new ScrollGrip.Pane(app);scroll.addView(panel);
         AlertDialog dialog=new AlertDialog.Builder(app).setTitle("批量检测书源").setView(scroll)
             .setNegativeButton("取消",null).setNeutralButton("上次结果",(d,i)->report(prefs.getString("report","暂无结果")))
             .setPositiveButton("开始检测",null).show();
@@ -148,7 +148,11 @@ final class BatchDialog {
         prefs.edit().putString("report",text).apply();report(text);
     }
     private void report(String text){
-        new AlertDialog.Builder(app).setTitle("批量检测结果").setMessage(text).setPositiveButton("关闭",null)
+        ScrollView scroll=new ScrollGrip.Pane(app);
+        TextView body=new TextView(app);
+        body.setPadding(app.dp(20),app.dp(8),app.dp(20),app.dp(12));
+        body.setText(text);scroll.addView(body);
+        new AlertDialog.Builder(app).setTitle("批量检测结果").setView(scroll).setPositiveButton("关闭",null)
             .setNeutralButton("复制报告",(d,i)->app.getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("书源检测",text))).show();
     }
 }

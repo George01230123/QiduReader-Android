@@ -73,7 +73,7 @@ final class PersonalLibraryPanel {
             GridView view=new GridView(host);view.setNumColumns(2);view.setVerticalSpacing(host.dp(8));view.setHorizontalSpacing(host.dp(8));view.setPadding(0,host.dp(6),0,0);view.setAdapter(new Adapter(entries,true));
             content.addView(view);
         }else{
-            ListView view=new ListView(host);view.setDivider(null);view.setAdapter(new Adapter(entries,false));content.addView(view);
+            ListView view=new ScrollGrip.Rows(host);view.setDivider(null);view.setAdapter(new Adapter(entries,false));content.addView(view);
         }
     }
     final class Adapter extends BaseAdapter{

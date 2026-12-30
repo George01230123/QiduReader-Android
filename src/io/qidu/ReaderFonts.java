@@ -230,7 +230,7 @@ final class ReaderFonts {
         List<String> ids=new ArrayList<>(Arrays.asList(SYSTEM));
         for(String key:registry.getAll().keySet())if(key.startsWith("name.")&&imported(key.substring(5)))ids.add(key.substring(5));
         ids.sort(Comparator.comparing(id->!favorite(id)));
-        ListView list=new ListView(host);
+        ListView list=new ScrollGrip.Rows(host);
         list.setAdapter(new BaseAdapter(){
             public int getCount(){return ids.size();}
             public String getItem(int i){return ids.get(i);}

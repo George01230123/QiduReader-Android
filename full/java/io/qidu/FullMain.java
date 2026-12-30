@@ -20,7 +20,7 @@ public final class FullMain extends Main {
     static final String TICKMAO_GITHUB_RAW="https://raw.githubusercontent.com/tickmao/Novel/master/sources/legado/full.json";
     Library library;
     DownloadQueue downloadQueue;
-    Catalog currentBook;
+    Catalog currentBook,localCatalog;
     int selected;
     final ExecutorService worker=Executors.newSingleThreadExecutor();
     volatile int request;
@@ -158,7 +158,7 @@ public final class FullMain extends Main {
         super.onTrimMemory(level);
         if(level>=TRIM_MEMORY_RUNNING_LOW)nearby.clear();
     }
-    @Override void shelf(){nearby.clear();super.shelf();currentBook=null;}
+    @Override void shelf(){nearby.clear();super.shelf();currentBook=null;localCatalog=null;}
     @Override String edition(){return "Full · 书源版";}
     TextView sourceStatus;
     void refreshSourceStatus(){
@@ -170,6 +170,16 @@ public final class FullMain extends Main {
             enabled==0?"书源全部停用 · 点此管理":"已启用 "+enabled+" / "+sources.size()+" 个书源 · 管理");
     }
     @Override void sourceCenter(){manage();}
+    @Override void shelfActions(LinearLayout header,LinearLayout body){
+        importButton(body,12);localReadingButton(body);
+    }
+    @Override void localReadingButton(LinearLayout parent){
+        TextView local=action("本地阅读",()->new LocalReading(this).show());
+        round(local,accent,26);local.setTextColor(paper);
+        LinearLayout.LayoutParams size=new LinearLayout.LayoutParams(dp(238),dp(54));
+        size.gravity=Gravity.CENTER_HORIZONTAL;size.topMargin=dp(12);size.bottomMargin=dp(6);
+        parent.addView(local,size);
+    }
     @Override void extras(LinearLayout parent){
         sourceStatus=button("",this::manage);
         sourceStatus.setTextSize(15);
@@ -245,7 +255,7 @@ public final class FullMain extends Main {
         l.addView(head);return l;
     }
     void displaySheet(LinearLayout l){
-        ScrollView wrap=new ScrollView(this);wrap.addView(l);showSheet(wrap,-2);
+        ScrollView wrap=new ScrollGrip.Pane(this);wrap.addView(l);showSheet(wrap,-2);
     }
     TextView button(String text,Runnable fn){
         TextView t=action(text,fn);round(t,card,12);return t;
@@ -313,7 +323,7 @@ public final class FullMain extends Main {
                 return item;
             }
         };
-        ListView sourceList=new ListView(this);sourceList.setDivider(null);sourceList.setAdapter(adapter);
+        ListView sourceList=new ScrollGrip.Rows(this);sourceList.setDivider(null);sourceList.setAdapter(adapter);
         l.addView(sourceList,new LinearLayout.LayoutParams(-1,0,1));
         filter.addTextChangedListener(new TextWatcher(){
             public void beforeTextChanged(CharSequence s,int start,int count,int after){}
@@ -421,7 +431,7 @@ public final class FullMain extends Main {
                 result.addView(status);
                 TextView detail=label(report,14,ink);detail.setTextIsSelectable(true);detail.setGravity(Gravity.TOP);
                 detail.setPadding(dp(8),dp(8),dp(8),dp(8));
-                ScrollView scroll=new ScrollView(this);scroll.addView(detail);result.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+                ScrollView scroll=new ScrollGrip.Pane(this);scroll.addView(detail);result.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
                 result.addView(button("重新检测",()->diagnose(raw,mode)));
                 result.addView(action("复制诊断报告",()->{
                     android.content.ClipboardManager clipboard=getSystemService(android.content.ClipboardManager.class);
@@ -610,7 +620,7 @@ public final class FullMain extends Main {
             if(good.size()<scanned)msg.append("\n跳过重复、超限或不支持的规则 ").append(scanned-good.size()).append(" 条 ").append(reason);
             return (Runnable)()->{
                 CheckBox enableNew=new CheckBox(this);enableNew.setText("启用新增书源（已有启停选择保持不变）");enableNew.setChecked(good.size()<=50);
-                LinearLayout content=box(false);ScrollView preview=new ScrollView(this);TextView text=label(msg.toString(),14,ink);text.setTextIsSelectable(true);preview.addView(text);
+                LinearLayout content=box(false);ScrollView preview=new ScrollGrip.Pane(this);TextView text=label(msg.toString(),14,ink);text.setTextIsSelectable(true);preview.addView(text);
                 int height=msg.length()>1200?Math.min(dp(360),getResources().getDisplayMetrics().heightPixels/2):-2;
                 content.addView(preview,new LinearLayout.LayoutParams(-1,height));content.addView(enableNew);
                 new AlertDialog.Builder(this).setTitle("导入 "+good.size()+" 个书源？").setView(content)
@@ -822,7 +832,7 @@ public final class FullMain extends Main {
         LinearLayout quick=box(true);l.addView(quick);
         weight(quick,button(curated?"一键下载免费章节":"一键下载全部章节",()->batch(c,0,0,0)));
         quick.addView(action("更多下载",()->modes(c)));
-        ListView view=new ListView(this);view.setDivider(null);
+        ListView view=new ScrollGrip.Rows(this);view.setDivider(null);
         EditText filter=entry("搜索章节名或输入章序");l.addView(filter);
         TextView empty=label("没有匹配的章节",15,muted);l.addView(empty);view.setEmptyView(empty);
         ArrayList<Integer> matches=new ArrayList<>();
@@ -875,7 +885,7 @@ public final class FullMain extends Main {
         LinearLayout l=sheet("选择章节下载");
         l.addView(label("手动勾选后可在下载管理中开始。已缓存章节自动跳过。",13,muted));
         boolean[] checked=new boolean[c.ids.size()];
-        ListView list=new ListView(this);list.setDivider(null);
+        ListView list=new ScrollGrip.Rows(this);list.setDivider(null);
         BaseAdapter adapter=new BaseAdapter(){
             public int getCount(){return c.ids.size();}
             public Object getItem(int position){return c.name(position);}
@@ -975,6 +985,7 @@ public final class FullMain extends Main {
     }
     void read(Catalog c,int i){
         if(i<0||i>=c.ids.size())return;
+        if(c==localCatalog){new LocalReading(this).start(c,i);return;}
         if(c.ids.get(i).equals(id)){closePanel();return;}
         run("打开 "+c.name(i),()->{
             String key=library.prepare(c,i);
@@ -1011,7 +1022,7 @@ public final class FullMain extends Main {
         if(i<0||!library.cached(k)){toast("此章节不在当前目录或缓存中");return;}
         pendingBookmark=mark;startChapter(currentBook,i,k);
     }
-    @Override void toc(){if(currentBook==null)super.toc();else catalog(currentBook);}
+    @Override void toc(){if(currentBook==null)super.toc();else if(currentBook==localCatalog)new LocalReading(this).showChapters(currentBook,true);else catalog(currentBook);}
     @Override void pageEdge(int direction){
         if(currentBook==null){super.pageEdge(direction);return;}
         int to=selected+direction;

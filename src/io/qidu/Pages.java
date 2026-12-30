@@ -9,6 +9,7 @@ import java.util.ArrayDeque;
 
 /** Horizontal gestures over the reader's existing, virtualized rows. */
 final class Pages extends ListView {
+    private final ScrollGrip grip=new ScrollGrip(this);
     private final Main owner;
     private final int token;
     private final boolean paged;
@@ -52,6 +53,11 @@ final class Pages extends ListView {
     }
     @Override public boolean dispatchTouchEvent(MotionEvent event){
         if(owner.epoch!=token||owner.locked)return true;
+        if(!paged&&grip.touch(event,computeVerticalScrollRange(),computeVerticalScrollExtent(),computeVerticalScrollOffset())){
+            motion.stopAuto();
+            if(event.getActionMasked()==MotionEvent.ACTION_UP)post(owner::save);
+            return true;
+        }
         int action=event.getActionMasked();
         if(action==MotionEvent.ACTION_DOWN){
             startX=event.getX();startY=event.getY();multi=false;
@@ -99,6 +105,7 @@ final class Pages extends ListView {
     @Override protected void dispatchDraw(Canvas canvas){
         if(owner.epoch!=token)return;
         transition.draw(this,canvas);
+        if(!paged)grip.draw(canvas,computeVerticalScrollRange(),computeVerticalScrollExtent(),computeVerticalScrollOffset());
     }
     void content(Canvas canvas){
         if(!paged||getChildCount()==0){super.dispatchDraw(canvas);return;}

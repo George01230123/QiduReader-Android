@@ -1,12 +1,14 @@
 # 栖读 · Qidu Reader for Android
 
-**[下载 Full 书源版 · 0.4.0-preview30](https://github.com/George01230123/QiduReader-Android/releases/download/v0.4.0-preview30/QiduReader-Full-0.4.0-preview30.apk)**
+**[下载 Full 书源版 · 0.4.0-preview31](https://github.com/George01230123/QiduReader-Android/releases/download/v0.4.0-preview31/QiduReader-Full-0.4.0-preview31.apk)**
 
-[preview30 批量检测与《蛊真人》实测](docs/batch-preview30.md) · [preview29 小说书源兼容性与真机验收](docs/lcfyn-preview29.md) · [preview28 Lcfyn完整仓库更新](docs/lcfyn-repository-preview28.md) · [preview27 仓库更新与精选移除](docs/repositories-preview27.md) · [preview26 下载与离线验收](docs/download-offline-preview26.md) · [preview25 原生搜索与真机验收](docs/native-search-preview25.md) · [TLS审计、真实测试与未完成项](docs/tls-audit-preview23.md) · [搜索修复与未解决的连接故障](docs/search-fix-2026-12-27.md) · [在线找书能力与限制](docs/online-preview21.md) · [VPN / Wi-Fi 网络修复与实测范围](docs/network-preview19.md) · 长按正文可选字、高亮和记笔记，点击底部百分比可查看进度与历史。
+[preview31 本地阅读与滚动条](docs/local-reading-preview31.md) · [preview30 批量检测与《蛊真人》实测](docs/batch-preview30.md) · [preview29 小说书源兼容性与真机验收](docs/lcfyn-preview29.md) · [preview28 Lcfyn完整仓库更新](docs/lcfyn-repository-preview28.md) · [preview27 仓库更新与精选移除](docs/repositories-preview27.md) · [preview26 下载与离线验收](docs/download-offline-preview26.md) · [preview25 原生搜索与真机验收](docs/native-search-preview25.md) · [TLS审计、真实测试与未完成项](docs/tls-audit-preview23.md) · [搜索修复与未解决的连接故障](docs/search-fix-2026-12-27.md) · [在线找书能力与限制](docs/online-preview21.md) · [VPN / Wi-Fi 网络修复与实测范围](docs/network-preview19.md) · 长按正文可选字、高亮和记笔记，点击底部百分比可查看进度与历史。
 
 [阅读排版与字体说明](docs/reader-preview12.md) · 网络故障定位与实测范围见 [网络专项报告](docs/network-preview16.md) · 阅读时点「菜单 → 排版」即可调整当前页面。
 
 Full 首页进入「在线找书 · 原生与官网来源」，输入书名或作者后点「书海阁 · 原生在线搜索」。搜索结果在应用内打开目录和正文；来源在首次成功搜索后保存，可继续参与单源及多源搜索。preview25 已在 Mate50 的 Wi-Fi 上完成《蛊真人》的搜索、目录、第一章和第二章验收，详见[原生搜索与真机记录](docs/native-search-preview25.md)。笔趣阁7候选仍未证明恢复，起点、番茄仍为浏览器入口；preview27 已移除原装的21本免费精选及其入口。网站可用性以当次请求为准。支持本地 TXT、EPUB、导入书源及现有下载管理。[下载说明](docs/preview.md)
+
+preview31 在首页「导入 TXT / EPUB」下方新增「本地阅读」，可继续阅读已下载章节。长页面右侧的灰色滑块支持拖动和点击轨道跳转。
 
 preview30 在「书源 → 批量检测书源」按书名逐条检查搜索、目录与正文。可填写章节和正文关键词，排除同名书、错误目录和无关内容。检测结果仅适用于当次网络和指定作品。
 
@@ -24,7 +26,7 @@ preview26 修复手动选章加入队列后不启动的问题。Mate50 已验证
 
 两个版本需要 Android 8.0 及以上，可同时安装。书架、书签和进度互相独立。保留原书和原应用，避免丢失进度。只安装 .apk 文件，.sha256 文件用于校验。
 
-[Full 校验值](https://github.com/George01230123/QiduReader-Android/releases/download/v0.4.0-preview30/QiduReader-Full-0.4.0-preview30.apk.sha256) · [Lite 校验值](https://github.com/George01230123/QiduReader-Android/releases/download/v0.3.5/QiduReader-Lite-0.3.5.apk.sha256) · [全部版本](https://github.com/George01230123/QiduReader-Android/releases)
+[Full 校验值](https://github.com/George01230123/QiduReader-Android/releases/download/v0.4.0-preview31/QiduReader-Full-0.4.0-preview31.apk.sha256) · [Lite 校验值](https://github.com/George01230123/QiduReader-Android/releases/download/v0.3.5/QiduReader-Lite-0.3.5.apk.sha256) · [全部版本](https://github.com/George01230123/QiduReader-Android/releases)
 阅读页顶部有小书签标签，点击后会显示较大的成功提示。阅读方式和更新选项位于主页面右下角设置。Full 自动更新默认关闭。用户开启后，仅在书架显示且满 24 小时检查一次，不在后台定时运行；只显示下载页，由用户决定是否安装。Lite 始终离线。
 
 ![书架右下角的设置入口](docs/home-settings.png)

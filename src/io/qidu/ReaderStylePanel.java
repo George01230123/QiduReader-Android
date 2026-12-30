@@ -32,7 +32,7 @@ final class ReaderStylePanel {
         key=host.bookmarkGroup();
         palette();
         preview=host.box(false);controls=host.box(false);tabs=host.box(true);
-        scroll=new ScrollView(host);
+        scroll=new ScrollGrip.Pane(host);
         scroll.addView(controls);
     }
 
@@ -60,7 +60,7 @@ final class ReaderStylePanel {
         int width=host.getResources().getDisplayMetrics().widthPixels;
         boolean wide=width>=host.dp(600)&&width>height;
         boolean compact=height<host.dp(540);
-        ScrollView sample=new ScrollView(host);
+        ScrollView sample=new ScrollGrip.Pane(host);
         sample.addView(preview);
         sample.setContentDescription("排版预览，可滚动");
         sample.setClipToOutline(true);

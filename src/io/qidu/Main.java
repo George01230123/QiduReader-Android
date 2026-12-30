@@ -107,17 +107,16 @@ public class Main extends Activity {
   LinearLayout body=box(false);body.setPadding(dp(22),dp(24),dp(22),dp(20));
   File[] fs=root.listFiles(f->f.getName().length()==64&&new File(f,"index").exists());
   if(fs==null||fs.length==0){
-   FrameLayout home=new FrameLayout(this);page.addView(home,new LinearLayout.LayoutParams(-1,0,1));ScrollView empty=new ScrollView(this);empty.setFillViewport(true);home.addView(empty,-1,-1);empty.addView(body);body.setGravity(17);
+   FrameLayout home=new FrameLayout(this);page.addView(home,new LinearLayout.LayoutParams(-1,0,1));ScrollView empty=new ScrollGrip.Pane(this);empty.setFillViewport(true);home.addView(empty,-1,-1);empty.addView(body);body.setGravity(17);
    ImageView icon=new ImageView(this);icon.setImageDrawable(getApplicationInfo().loadIcon(getPackageManager()));body.addView(icon,dp(78),dp(78));
    TextView logo=label("栖读",32,accent);logo.setTypeface(Typeface.SERIF,Typeface.BOLD);logo.setGravity(Gravity.CENTER);body.addView(logo);
    TextView subtitle=label("把喜欢的书，留在手边",15,muted);subtitle.setGravity(Gravity.CENTER);body.addView(subtitle);
-   TextView start=action("＋  导入 TXT / EPUB",this::pick);round(start,accent,26);start.setTextColor(paper);
-   LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(238),dp(54));lp.topMargin=dp(36);body.addView(start,lp);
+   importButton(body,36);localReadingButton(body);
    TextView tip=label("会保存一份本地副本，卸载前请保留原书",12,muted);tip.setGravity(17);body.addView(tip);extras(body);homeSettingsButton();return;
   }
   Arrays.sort(fs,(a,b)->Long.compare(prefs.getLong(b.getName()+"time",0),prefs.getLong(a.getName()+"time",0)));
-  FrameLayout home=new FrameLayout(this);page.addView(home,new LinearLayout.LayoutParams(-1,0,1));ScrollView scroll=new ScrollView(this);home.addView(scroll,-1,-1);body.setPadding(dp(22),dp(24),dp(22),dp(20));scroll.addView(body);
-  LinearLayout header=box(true);body.addView(header);TextView logo=label("栖读",30,accent);logo.setTypeface(Typeface.SERIF,Typeface.BOLD);weight(header,logo);header.addView(action("＋ 导入",this::pick));
+  FrameLayout home=new FrameLayout(this);page.addView(home,new LinearLayout.LayoutParams(-1,0,1));ScrollView scroll=new ScrollGrip.Pane(this);home.addView(scroll,-1,-1);body.setPadding(dp(22),dp(24),dp(22),dp(20));scroll.addView(body);
+  LinearLayout header=box(true);body.addView(header);TextView logo=label("栖读",30,accent);logo.setTypeface(Typeface.SERIF,Typeface.BOLD);weight(header,logo);shelfActions(header,body);
   extras(body);
   for(int i=0;i<fs.length;i++){
    File f=fs[i];String k=f.getName(),name=prefs.getString(k+"name","未命名");
@@ -173,7 +172,7 @@ public class Main extends Activity {
   l.addView(label("阅读方式",16,ink));
   modeChoices(l);
   updateSettings(l);
-  ScrollView wrap=new ScrollView(this);wrap.addView(l);showSheet(wrap,-2);
+  ScrollView wrap=new ScrollGrip.Pane(this);wrap.addView(l);showSheet(wrap,-2);
  }
  void updateSettings(LinearLayout panel){
   panel.addView(label("应用更新",16,ink));panel.addView(label("Lite 仅供离线阅读。想导入书源，请安装 Full，两个版本的书架独立。",13,muted));
@@ -183,6 +182,13 @@ public class Main extends Activity {
  void openReleasePage(String link){
   try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(link)));}catch(Exception e){toast("未找到可打开链接的应用");}
  }
+ void importButton(LinearLayout body,int margin){
+  TextView start=action("＋  导入 TXT / EPUB",this::pick);round(start,accent,26);start.setTextColor(paper);
+  LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(238),dp(54));
+  lp.gravity=Gravity.CENTER_HORIZONTAL;lp.topMargin=dp(margin);body.addView(start,lp);
+ }
+ void shelfActions(LinearLayout header,LinearLayout body){header.addView(action("＋ 导入",this::pick));}
+ void localReadingButton(LinearLayout body){}
  void extras(LinearLayout body){}
  void pick(){
   Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);
@@ -526,7 +532,7 @@ public class Main extends Activity {
  void chooseMode(){
   closePanel();LinearLayout l=box(false);l.setPadding(dp(20),dp(12),dp(20),dp(16));
   LinearLayout top=box(true);weight(top,label("阅读方式",18,ink));top.addView(action("关闭",this::closePanel));l.addView(top);
-  modeChoices(l);ScrollView wrap=new ScrollView(this);wrap.addView(l);showSheet(wrap,-2);
+  modeChoices(l);ScrollView wrap=new ScrollGrip.Pane(this);wrap.addView(l);showSheet(wrap,-2);
  }
  boolean onlineNav(LinearLayout l){return false;}
  void menu(){
@@ -568,7 +574,7 @@ public class Main extends Activity {
    style.auto="off";closePanel();styleChanged();
   }));
 
-  ScrollView wrap=new ScrollView(this);wrap.addView(l);showSheet(wrap,-2);
+  ScrollView wrap=new ScrollGrip.Pane(this);wrap.addView(l);showSheet(wrap,-2);
  }
  void closePanel(){panelRefresh=null;if(panel!=null){panel.dismiss();panel=null;}}
  void showSheet(View content,int height){
@@ -641,7 +647,7 @@ public class Main extends Activity {
   LinearLayout head=box(true);l.addView(head);weight(head,label("目录   ·   "+book.toc.size(),19,ink));
   head.addView(action("关闭",()->{if(panel!=null)panel.cancel();}));
   EditText filter=new EditText(this);filter.setHint("输入章节名或编号");filter.setTextColor(ink);filter.setHintTextColor(muted);filter.setSingleLine();l.addView(filter,-1,dp(52));
-  ListView nav=new ListView(this);nav.setDivider(null);l.addView(nav,new LinearLayout.LayoutParams(-1,0,1));
+  ListView nav=new ScrollGrip.Rows(this);nav.setDivider(null);l.addView(nav,new LinearLayout.LayoutParams(-1,0,1));
   TextView empty=label(book.toc.isEmpty()?"没有识别到章节标题":"没有匹配的章节",15,muted);l.addView(empty);nav.setEmptyView(empty);
   ArrayList<Integer> results=new ArrayList<>();int at=book.find(offset);
   BaseAdapter adapter=new BaseAdapter(){

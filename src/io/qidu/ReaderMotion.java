@@ -222,6 +222,6 @@ final class ReaderMotion extends GestureDetector.SimpleOnGestureListener {
             edit.apply();if(m.list instanceof Pages)m.taps=((Pages)m.list).motion.detector();
             configure(m);
         }));
-        ScrollView wrap=new ScrollView(m);wrap.addView(l);m.showSheet(wrap,-2);
+        ScrollView wrap=new ScrollGrip.Pane(m);wrap.addView(l);m.showSheet(wrap,-2);
     }
 }

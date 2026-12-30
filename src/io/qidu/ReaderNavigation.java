@@ -108,6 +108,6 @@ final class ReaderNavigation {
             v.setOnClickListener(view->{m.closePanel();m.jumpBookmark(entry);});
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=m.dp(8);box.addView(v,lp);
         }
-        ScrollView wrap=new ScrollView(m);wrap.addView(box);m.showSheet(wrap,-2);
+        ScrollView wrap=new ScrollGrip.Pane(m);wrap.addView(box);m.showSheet(wrap,-2);
     }
 }
