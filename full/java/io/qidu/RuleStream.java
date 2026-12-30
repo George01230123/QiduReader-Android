@@ -14,29 +14,42 @@ final class RuleStream {
     private static final int MAX_PREVIEW=2*1024*1024;
     static final class Result {
         final LinkedHashMap<String,Source> good=new LinkedHashMap<>();
+        final LinkedHashMap<String,Integer> skipped=new LinkedHashMap<>();
         int total;
         long transferredBytes,transferMillis;
         String reason="";
         private int used=2;
 
         void accept(String text){
-            if(text==null){skip("单条书源过大");return;}
+            if(text==null){skipAs("单条规则过大","单条书源过大");return;}
             Source candidate;
-            try{candidate=new Source(new JSONObject(text));}
-            catch(Exception e){skip(e instanceof Source.Invalid?e.getMessage():"书源缺少必需字段");return;}
+            try{
+                JSONObject raw=new JSONObject(text);
+                if(raw.optInt("bookSourceType",0)!=0){skipAs("非小说类型","仅导入小说书源");return;}
+                candidate=new Source(raw);
+            }catch(Exception e){
+                String why=e instanceof Source.Invalid?e.getMessage():"书源缺少必需字段";
+                String group=why.contains("HTTPS")?"非 HTTPS 或跨域地址":why.contains("搜索仅")?"搜索或静态请求配置不支持":why.contains("固定文字")?"文本清理表达式不支持":why.contains("JSONPath")?"JSON 路径不支持":why.contains("脚本")||why.contains("登录")?"脚本库、登录或动态操作不支持":why.contains("选择器")||why.contains("取值")||why.contains("规则")?"选择器或提取语法不支持":"缺少字段或格式不符";
+                skipAs(group,why);return;
+            }
             Source old=good.get(candidate.id);
             int next=used+size(candidate)-size(old);
             if((old==null&&good.size()>=2000)||next>MAX_PREVIEW){
                 reason="预览已达 2000 条或 2 MiB 上限，超出的规则已跳过";
+                count("超过预览上限");
                 return;
             }
+            if(old!=null)count("重复书源");
             good.put(candidate.id,candidate);
             used=next;
         }
         private int size(Source source){
             return source==null?0:source.raw.getBytes(StandardCharsets.UTF_8).length+1;
         }
-        void skip(String why){if(reason.isEmpty())reason=why;}
+        private void count(String category){skipped.put(category,skipped.getOrDefault(category,0)+1);}
+        private void skipAs(String category,String why){count(category);if(reason.isEmpty())reason=why;}
+        void skip(String why){skipAs("单条规则过大或条目格式不符",why);}
+        String skipSummary(){StringBuilder text=new StringBuilder();for(java.util.Map.Entry<String,Integer> entry:skipped.entrySet())text.append(entry.getKey()).append("：").append(entry.getValue()).append(" 条\n");return text.toString();}
     }
     private final Reader reader;
     private final char[] buffer=new char[8192];
@@ -53,6 +66,19 @@ final class RuleStream {
             }
         };
         reader=new InputStreamReader(bounded,StandardCharsets.UTF_8.newDecoder());
+    }
+    // Keep single-object registry backups on the existing bounded importer.
+    static boolean startsWithArray(BufferedInputStream input)throws IOException{
+        input.mark(8192);
+        try{
+            int c=input.read();
+            if(c==0xef && input.read()==0xbb && input.read()==0xbf)c=input.read();
+            for(int i=0;i<8188;i++){
+                if(c!=' ' && c!=9 && c!=10 && c!=13)return c=='[';
+                c=input.read();
+            }
+            return false;
+        }finally{input.reset();}
     }
     static Result read(InputStream in)throws Exception{
         try{return new RuleStream(in).document();}

@@ -200,6 +200,12 @@ final class Library implements AutoCloseable {
         saveSources(incoming,enabled,"");
     }
     synchronized void saveSources(Collection<Source> incoming,boolean enabled,String origin)throws Source.Invalid{
+        saveSources(incoming,enabled,origin,false);
+    }
+    synchronized void importSources(Collection<Source> incoming,boolean enableNew,String origin)throws Source.Invalid{
+        saveSources(incoming,enableNew,origin,true);
+    }
+    private void saveSources(Collection<Source> incoming,boolean enabled,String origin,boolean preserveExisting)throws Source.Invalid{
         LinkedHashMap<String,Source> unique=new LinkedHashMap<>();for(Source source:incoming)unique.put(source.id,source);
         long count=DatabaseUtils.longForQuery(sourceDb,"SELECT COUNT(*) FROM sources",null);
         HashSet<String> existing=new HashSet<>();
@@ -214,7 +220,8 @@ final class Library implements AutoCloseable {
             for(Source source:unique.values()){
                 if(existing.contains(source.id)&&!sourceRaw(source.id).equals(source.raw))sourceDb.delete("source_stats","source_id=?",new String[]{source.id});
                 ContentValues row=new ContentValues();row.put("id",source.id);row.put("name",source.name);row.put("host",source.host);
-                row.put("group_name",source.group);row.put("raw",source.raw);row.put("enabled",enabled?1:0);row.put("updated",now);
+                boolean chosen=preserveExisting&&existing.contains(source.id)?sourceEntry(source.id).enabled:enabled;
+                row.put("group_name",source.group);row.put("raw",source.raw);row.put("enabled",chosen?1:0);row.put("updated",now);
                 if(sourceDb.insertWithOnConflict("sources",null,row,SQLiteDatabase.CONFLICT_REPLACE)==-1)
                     throw new Source.Invalid("书源保存失败，已回滚本次更新，原有数据保留");
             }

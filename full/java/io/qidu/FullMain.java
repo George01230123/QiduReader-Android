@@ -347,7 +347,15 @@ public final class FullMain extends Main {
         if(code!=71){super.onActivityResult(code,result,data);return;}
         if(result!=RESULT_OK||data==null||data.getData()==null)return;
         if(!"content".equals(data.getData().getScheme())){toast("请选择系统文档");return;}
-        run("检查书源",()->Source.read(getContentResolver().openInputStream(data.getData()),SOURCE_FILE_LIMIT),this::parse);
+        run("检查书源",()->{
+            InputStream raw=getContentResolver().openInputStream(data.getData());
+            if(raw==null)throw new IOException("无法打开书源文件");
+            try(BufferedInputStream input=new BufferedInputStream(raw)){
+                if(RuleStream.startsWithArray(input))return review(RuleStream.read(input),"");
+                String json=Source.read(input,SOURCE_FILE_LIMIT);
+                return (Runnable)()->parse(json);
+            }
+        },Runnable::run);
     }
     void exportBackup(){
         Intent save=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
@@ -580,6 +588,7 @@ public final class FullMain extends Main {
     }
     Runnable review(RuleStream.Result result,String origin)throws Exception{
         String transfer=result.transferredBytes>0?String.format(Locale.ROOT,"完整读取 %.2f MiB，用时 %.1f 秒；已校验全部 %d 条记录。\n",result.transferredBytes/1048576.0,result.transferMillis/1000.0,result.total):"";
+        if(!result.skipped.isEmpty())transfer+="跳过分类：\n"+result.skipSummary()+"\n";
         return review(result.good,result.total,result.reason,origin,transfer);
     }
     Runnable review(Map<String,Source> good,int scanned,String reason,String origin)throws Exception{
@@ -596,10 +605,15 @@ public final class FullMain extends Main {
             }
             if(total>Library.MAX_SOURCES)throw new Source.Invalid("最多保存 "+Library.MAX_SOURCES+" 个书源");
             if(good.size()<scanned)msg.append("\n跳过重复、超限或不支持的规则 ").append(scanned-good.size()).append(" 条 ").append(reason);
-            return (Runnable)()->new AlertDialog.Builder(this).setTitle("导入 "+good.size()+" 个书源？")
-                .setMessage(msg).setOnCancelListener(d->repositoryReviewStatus(origin,"已取消导入",0)).setNegativeButton("取消",(d,i)->repositoryReviewStatus(origin,"已取消导入",0)).setPositiveButton("导入",(d,i)->{
-                    run("保存书源",()->{library.saveSources(good.values(),true,origin);return good.size();},count->{repositoryReviewStatus(origin,"已导入",count);toast("已保存 "+count+" 个书源");manage();});
-                }).show();
+            return (Runnable)()->{
+                CheckBox enableNew=new CheckBox(this);enableNew.setText("启用新增书源（已有启停选择保持不变）");enableNew.setChecked(good.size()<=50);
+                LinearLayout content=box(false);ScrollView preview=new ScrollView(this);TextView text=label(msg.toString(),14,ink);text.setTextIsSelectable(true);preview.addView(text);
+                int height=msg.length()>1200?Math.min(dp(360),getResources().getDisplayMetrics().heightPixels/2):-2;
+                content.addView(preview,new LinearLayout.LayoutParams(-1,height));content.addView(enableNew);
+                new AlertDialog.Builder(this).setTitle("导入 "+good.size()+" 个书源？").setView(content)
+                .setOnCancelListener(d->repositoryReviewStatus(origin,"已取消导入",0)).setNegativeButton("取消",(d,i)->repositoryReviewStatus(origin,"已取消导入",0)).setPositiveButton("导入",(d,i)->{
+                    run("保存书源",()->{library.importSources(good.values(),enableNew.isChecked(),origin);return good.size();},count->{repositoryReviewStatus(origin,"已导入",count);toast("已保存 "+count+" 个书源");manage();});
+                }).show();};
     }
     void repositoryReviewStatus(String origin,String status,int count){
         if(library.db.getStringSet("sourceRepos",Collections.emptySet()).contains(origin))repositoryStatus(origin,status,count>0?count+" 个兼容书源已保存":"原有书源保持不变");

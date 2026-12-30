@@ -7,21 +7,23 @@ import org.jsoup.nodes.Document;
 
 /** One isolated adapter instance for one persisted rule ID. Uses the existing secure Source transport. */
 final class LegadoWebsiteAdapter implements WebsiteAdapter {
-    private static final String VERSION="legado-safe-1";
+    private static final String VERSION="legado-safe-2";
     private final Source source;
     private final Source.PageReader pages;
+    private final Source.FormReader forms;
     private final JSONObject detailRules;
     // Pagination must inspect navigation before Source removes it from chapter content.
-    LegadoWebsiteAdapter(Source source)throws Exception{this(source,source::catalogPage);}
-    LegadoWebsiteAdapter(Source source,Source.PageReader pages)throws Exception{
-        this.source=Objects.requireNonNull(source);this.pages=Objects.requireNonNull(pages);
+    LegadoWebsiteAdapter(Source source)throws Exception{this(source,source::catalogPage,source::formPage);}
+    LegadoWebsiteAdapter(Source source,Source.PageReader pages)throws Exception{this(source,pages,(url,form)->{throw new Source.Invalid("未提供表单读取器");});}
+    LegadoWebsiteAdapter(Source source,Source.PageReader pages,Source.FormReader forms)throws Exception{
+        this.source=Objects.requireNonNull(source);this.pages=Objects.requireNonNull(pages);this.forms=Objects.requireNonNull(forms);
         JSONObject raw=new JSONObject(source.raw);JSONObject info=raw.optJSONObject("ruleBookInfo");
         detailRules=info==null?new JSONObject():info;
     }
     @Override public Info info(){return new Info(source.id,source.name,source.host,source.group,VERSION);}
     @Override public List<BookInfo> search(String keyword)throws Exception{
         if(keyword==null||keyword.trim().isEmpty()||keyword.length()>200)throw new Source.Invalid("搜索关键词为空或过长");
-        JSONArray rows=source.rows(source.query(keyword.trim()),false,false,pages);List<BookInfo> out=new ArrayList<>();
+        JSONArray rows=source.searchRows(keyword.trim(),pages,forms);List<BookInfo> out=new ArrayList<>();
         for(int i=0;i<rows.length();i++){
             JSONObject row=rows.getJSONObject(i);String url=row.getString("url");
             out.add(new BookInfo(source.id,url,normalizeTitle(row.optString("name")),row.optString("author"),"",row.optString("cover"),"",url));
@@ -53,7 +55,7 @@ final class LegadoWebsiteAdapter implements WebsiteAdapter {
     }
     private String value(Document doc,String key,String suffix,int max)throws Exception{
         String rule=detailRules.optString(key,"").trim();if(rule.isEmpty())return "";
-        String value=new Source.Rule(rule,suffix).value(doc,false).trim();
+        String value;try{value=new Source.Rule(rule,suffix).value(doc,false).trim();}catch(Source.Invalid unsupported){return "";}
         if(value.length()>max)throw new Source.Invalid("详情字段超过安全限制："+key);
         return value;
     }

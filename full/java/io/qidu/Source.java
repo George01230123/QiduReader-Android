@@ -41,6 +41,8 @@ final class Source {
     final String name,host,search,raw,id,group;
     final Rule results,title,author,detail,contents,chapters,chapter,link,body,cover;
     final String nextToc,nextContent;
+    final LegadoSearchRequest searchRequest;
+    private final OkHttpClient sourceClient;
     private RequestObserver requestObserver;
     static class Invalid extends IOException { Invalid(String message){super(message);} }
     void setRequestObserver(RequestObserver observer){requestObserver=observer;}
@@ -150,53 +152,59 @@ final class Source {
     static final class Rule {
         final String css,extract,replaceLiteral;
         final List<Selection> selections;
-        private static final Pattern LEGACY_SELECTOR=Pattern.compile("(?i)^(class|id|tag)\\.([A-Za-z0-9_-]+)(?:\\.([0-9]{1,4}))?$");
+        private static final Pattern LEGACY_SELECTOR=Pattern.compile("(?i)^(class|id|tag)\\.([A-Za-z0-9_-]+)$");
+        private static final Pattern INDEX=Pattern.compile("^(.*?)(?:\\.(-?[0-9]{1,4})|!(-?[0-9]{1,4}))$");
+        private static boolean bareTag(String value){return value.matches("(?i)a|p|div|span|li|ul|ol|dl|dd|dt|h[1-6]|img|tr|td|th|table|tbody|section|article|font|strong|small|em|b|i|meta|input|option|children");}
+        private static boolean operation(String value){return value.matches("(?i)text|textnodes|owntext|html|all|href|src|content|alt|title|value|data-[a-z0-9_-]+");}
         private static final class Selection {
-            final String css;final int index;
-            Selection(String css,int index){this.css=css;this.index=index;}
+            final String css,text;final int index;final boolean indexed,exclude,children;
+            Selection(String css,String text,int index,boolean indexed,boolean exclude,boolean children){this.css=css;this.text=text;this.index=index;this.indexed=indexed;this.exclude=exclude;this.children=children;}
         }
-        private static List<Selection> selections(String rule){
+        private static List<Selection> selections(String rule)throws Invalid{
             List<Selection> steps=new ArrayList<>();
-            for(String part:rule.split("@",-1)){
-                Matcher match=LEGACY_SELECTOR.matcher(part.trim());if(!match.matches())return null;
-                String kind=match.group(1).toLowerCase(Locale.ROOT);
-                steps.add(new Selection((kind.equals("class")?".":kind.equals("id")?"#":"")+match.group(2),
-                    match.group(3)==null?-1:Integer.parseInt(match.group(3))));
+            String[] parts=rule.split("@",-1);if(parts.length>8)throw new Invalid("选择器链超过 8 段");
+            for(String raw:parts){
+                String part=raw.trim(),text="";int index=0;boolean indexed=false,exclude=false,children=false;
+                Matcher position=INDEX.matcher(part);if(position.matches()){indexed=true;exclude=position.group(3)!=null;index=Integer.parseInt(position.group(exclude?3:2));part=position.group(1);}
+                Matcher match=LEGACY_SELECTOR.matcher(part);
+                if(match.matches()){String kind=match.group(1).toLowerCase(Locale.ROOT);part=(kind.equals("class")?".":kind.equals("id")?"#":"")+match.group(2);}
+                else if(part.startsWith("text.")){text=part.substring(5);part="*";if(text.isEmpty()||text.length()>80)throw new Invalid("文本选择器无效");}
+                else if(part.equals("children")){children=true;part="*";}
+                if(part.matches("^(?:class|id|tag)\\.$"))throw new Invalid("书源规则缺少选择器");
+                String plain=part.replaceAll("\\[[^\\]]*\\]","");
+                if(part.length()>160||!safeCss(part)||plain.matches("(?s).*(?::(?!eq\\([0-9]{1,4}\\))|\\((?![0-9]{1,4}\\))).*")||part.split(" +").length>8)
+                    throw new Invalid("暂不支持此选择器；支持静态 CSS、选择器链和有限下标");
+                try{if(!part.isEmpty())Jsoup.parse("").select(part);}catch(org.jsoup.select.Selector.SelectorParseException|IllegalArgumentException error){throw new Invalid("CSS 选择器无效");}
+                steps.add(new Selection(part,text,index,indexed,exclude,children));
             }
             return steps;
         }
         Rule(String rule,String suffix)throws Invalid{
             String s=rule.trim().replaceFirst("(?i)^@css:","");
+            if(s.length()>1024)throw new Invalid("规则过长");
             if(s.startsWith("$")){JsonRules.validate(s);css=s;extract=suffix;replaceLiteral="";selections=null;return;}
             String operationValue=suffix;
             String literal="";
             int delimiter=s.lastIndexOf('@');
             if(delimiter>=0){
                 String operation=s.substring(delimiter+1).trim();
-                boolean selector=operation.matches("(?i)(?:class|id|tag)\\.[A-Za-z0-9_-]+(?:\\.[0-9]{1,4})?");
+                boolean selector=operation.matches("(?i)(?:class|id|tag|text)\\..+")||bareTag(operation)||operation.matches("(?i)(?:a|p|div|span|li|dd|dl)(?:\\.-?[0-9]{1,4}|!-?[0-9]{1,4})")||operation.startsWith(".")||operation.startsWith("#")||operation.startsWith("[");
                 if(!operation.isEmpty()&&!selector){
                     int remove=operation.indexOf("##");
                     if(remove>=0){literal=operation.substring(remove+2);operation=operation.substring(0,remove);
                         if(literal.isEmpty()||literal.length()>256||literal.matches("(?s).*[\\\\.^$|?*+()\\[\\]{}].*"))throw new Invalid("仅支持安全的固定文字清理规则");}
                     operation=operation.toLowerCase(Locale.ROOT);
-                    if(!operation.matches("text|textnodes|owntext|html|all|href|src"))
+                    if(!operation(operation))
                         throw new Invalid("暂不支持此书源取值方式 @"+operation);
                     operationValue=operation;
                     s=s.substring(0,delimiter).trim();
                 }
             }
-            selections=selections(s);
-            s=legadoCss(s);
             if(!suffix.isEmpty()&&s.equalsIgnoreCase(suffix))s="";
-            if(s.startsWith("@css:"))s=s.substring(5);
-            if(s.matches("^(?:class|id|tag)\\.$"))throw new Invalid("书源规则缺少选择器");
-            if(s.length()>160||s.matches(".*\\.\\d+$")||!safeCss(s)||s.matches("(?s).*(?::(?!eq\\([0-9]{1,4}\\))|\\((?![0-9]{1,4}\\))).*")||s.split(" +").length>8)
-                throw new Invalid("暂不支持此规则，支持简单 CSS、@text 和 @href");
+            selections=selections(s);
             extract=operationValue;
             css=s;
             replaceLiteral=literal;
-            try{if(!css.isEmpty())Jsoup.parse("").select(css);}
-            catch(IllegalArgumentException e){throw new Invalid("CSS 选择器无效");}
         }
         Elements all(Element root){
             if(css.startsWith("$"))return JsonRules.all(root,css);
@@ -205,9 +213,11 @@ final class Source {
                 for(Selection step:selections){
                     LinkedHashSet<Element> next=new LinkedHashSet<>();
                     for(Element parent:scope){
-                        Elements found=parent.select(step.css);
-                        if(step.index>=0){if(step.index<found.size())next.add(found.get(step.index));}
-                        else next.addAll(found);
+                        Elements found=step.children?parent.children():step.css.isEmpty()?new Elements(parent):parent.select(step.css);
+                        if(!step.text.isEmpty()){Elements matching=new Elements();for(Element element:found)if(element.ownText().contains(step.text))matching.add(element);found=matching;}
+                        int index=step.index<0?found.size()+step.index:step.index;
+                        if(step.indexed&&!step.exclude){if(index>=0&&index<found.size())next.add(found.get(index));}
+                        else for(int i=0;i<found.size();i++)if(!step.exclude||i!=index)next.add(found.get(i));
                     }
                     scope=new Elements(next);
                 }
@@ -224,31 +234,12 @@ final class Source {
             return matches;
         }
         static boolean safeCss(String s){
-            String allowed=" _#.*+~:,[]=\"'->()";
+            String allowed=" _#.*+~:,[]=\"'->()$^|";
             for(int i=0;i<s.length();i++){
                 char c=s.charAt(i);
                 if(!Character.isLetterOrDigit(c)&&allowed.indexOf(c)<0)return false;
             }
             return true;
-        }
-        private static String legadoCss(String raw)throws Invalid{
-            String[] parts=raw.trim().split("@",-1);StringBuilder css=new StringBuilder();
-            for(String part:parts){
-                Matcher m=LEGACY_SELECTOR.matcher(part.trim());
-                if(m.matches()){
-                    if(css.length()>0)css.append(' ');
-                    String kind=m.group(1).toLowerCase(Locale.ROOT),name=m.group(2);
-                    css.append(kind.equals("class")?".":kind.equals("id")?"#":"").append(name);
-                    if(m.group(3)!=null)css.append(":eq(").append(m.group(3)).append(')');
-                }else if(parts.length==1&&!part.contains("@")){
-                    String legacy=part.trim();
-                    if(legacy.startsWith("class."))return "."+legacy.substring(6);
-                    if(legacy.startsWith("id."))return "#"+legacy.substring(3);
-                    if(legacy.startsWith("tag."))return legacy.substring(4);
-                    return legacy;
-                }else throw new Invalid("暂不支持此 Legado 选择器链");
-            }
-            return css.toString();
         }
         String value(Element row,boolean href){
             if(css.startsWith("$"))return JsonRules.value(row,css);
@@ -259,8 +250,8 @@ final class Source {
                 catch(IllegalArgumentException e){return "";}
             }
             if(v==null)return "";
-            String kind=href?"href":extract;
-            if(kind.equals("href")||kind.equals("src"))return clean(v.attr(kind).trim());
+            String kind=extract.isEmpty()?(href?"href":"text"):extract;
+            if(operation(kind)&&!kind.matches("text|textnodes|owntext|html|all"))return clean(v.attr(kind).trim());
             if(kind.equals("html")||kind.equals("all"))return clean(v.html().trim());
             if(kind.equals("owntext"))return clean(v.ownText().trim());
             if(kind.equals("textnodes"))return clean(v.textNodes().stream().map(TextNode::getWholeText).reduce("",String::concat).trim());
@@ -281,18 +272,17 @@ final class Source {
         host=base.host();
         group=obj.optString("bookSourceGroup","").trim();
         id=Library.sourceId(host,name);
-        if(raw.length()>32768||obj.optInt("bookSourceType",0)!=0
-            ||!obj.optString("loginUrl","").isEmpty()||!obj.optString("header","").isEmpty()
-            ||!obj.optString("jsLib","").isEmpty()||raw.toLowerCase(Locale.ROOT).matches("(?s).*(@js:|<js|javascript:|webview\":true).*"))
-            throw new Invalid("仅支持无需脚本、请求头或登录的小说书源");
-        String query=obj.getString("searchUrl").replace("{{page}}","1");
-        if(!query.contains("{{key}}")||query.replace("{{key}}","").matches("(?s).*[{},].*"))
-            throw new Invalid("搜索地址需包含 {{key}}，仅支持 GET");
-        search=resolve(base.toString(),query.replace("{{key}}","QIDUSEARCHWORD"));
-        if(!search.contains("QIDUSEARCHWORD"))throw new Invalid("搜索参数无效");
+        if(raw.length()>32768||obj.optInt("bookSourceType",0)!=0||obj.optBoolean("webView",false)||!obj.optString("loginUrl","").isEmpty()||!obj.optString("jsLib","").isEmpty())
+            throw new Invalid("暂不支持超大规则、非小说类型、脚本库或登录书源");
+        searchRequest=new LegadoSearchRequest(base,obj.getString("searchUrl"));
+        Map<String,String> headers=new LinkedHashMap<>(LegadoSearchRequest.headers(obj.optString("header",""),host));headers.putAll(searchRequest.requestHeaders);
+        sourceClient=headers.isEmpty()?client:client.newBuilder().addInterceptor(chain->{
+            Request.Builder request=chain.request().newBuilder();for(Map.Entry<String,String> header:headers.entrySet())request.header(header.getKey(),header.getValue());return chain.proceed(request.build());
+        }).build();
+        search=searchRequest.url("QIDUSEARCHWORD").toString();
         JSONObject a=obj.getJSONObject("ruleSearch"),b=obj.getJSONObject("ruleToc");
         results=rule(a,"bookList","");title=rule(a,"name","text");detail=rule(a,"bookUrl","href");
-        author=a.optString("author","").isEmpty()?null:rule(a,"author","text");
+        Rule writer=null;try{if(!a.optString("author","").isEmpty())writer=rule(a,"author","text");}catch(Invalid ignored){}author=writer;
         Rule image=null;
         try{if(!a.optString("coverUrl","").isEmpty())image=rule(a,"coverUrl","src");}
         catch(Invalid ignored){} // Unsupported optional cover syntax must not disable reading.
@@ -303,6 +293,9 @@ final class Source {
         chapters=rule(b,"chapterList","");chapter=rule(b,"chapterName","text");link=rule(b,"chapterUrl","href");
         body=rule(obj.getJSONObject("ruleContent"),"content","text");
         nextContent=obj.getJSONObject("ruleContent").optString("nextContentUrl","").trim();
+        if(!nextToc.isEmpty())new Rule(nextToc,"href");if(!nextContent.isEmpty())new Rule(nextContent,"href");
+        JSONObject contentRules=obj.getJSONObject("ruleContent");
+        for(String field:new String[]{"webJs","payAction","sourceRegex"})if(!contentRules.optString(field,"").isEmpty())throw new Invalid("当前不执行正文脚本、付费动作或资源嗅探规则");
     }
     String resolve(String page,String relative)throws Invalid{
         HttpUrl u=url(page,host).resolve(relative);
@@ -310,7 +303,16 @@ final class Source {
         return url(u.toString(),host).toString();
     }
     String query(String key)throws Exception{
-        return url(search.replace("QIDUSEARCHWORD",URLEncoder.encode(key,"UTF-8").replace("+","%20")),host).toString();
+        return searchRequest.url(key).toString();
+    }
+    interface FormReader {Document read(String address,FormBody form)throws Exception;}
+    JSONArray searchRows(String key,PageReader pages,FormReader forms)throws Exception{
+        String address=query(key);FormBody form=searchRequest.form(key);
+        if(form==null)return rows(address,false,false,pages);
+        // Normal browser form flow: visit the same public origin to establish its anonymous session.
+        pages.read(url(address,host).newBuilder().encodedPath("/").query(null).build().toString());
+        Document result=forms.read(address,form);
+        return rows(address,false,false,ignored->result);
     }
     Document page(String address)throws Exception{
         return page(address,false);
@@ -324,7 +326,7 @@ final class Source {
         HttpUrl u=url(address,host);
         long started=System.nanoTime();
         String html;
-        try{html=form==null?fetch(u,(catalog?2:1)*1024*1024):downloadForm(client,u,form,2*1024*1024);observeRequest(started,true);}
+        try{html=form==null?(sourceClient==client?fetch(u,(catalog?2:1)*1024*1024):download(sourceClient,u,(catalog?2:1)*1024*1024)):downloadForm(sourceClient,u,form,2*1024*1024);observeRequest(started,true);}
         catch(IOException e){if(!Thread.currentThread().isInterrupted()&&!("Canceled".equalsIgnoreCase(e.getMessage())))observeRequest(started,false);throw e;}
         String trimmed=html.trim();
         if(trimmed.startsWith("{")||trimmed.startsWith("["))return JsonRules.document(trimmed);
@@ -355,13 +357,14 @@ final class Source {
     private static final Pattern TOTAL=Pattern.compile("共\\s*([0-9]{1,8})\\s*章");
     private static final Pattern NEXT_LINK=Pattern.compile("(?i)^(?:下一页|下页|下一頁|next(?: page)?)[ >»›]*$");
     static final class Findings {
-        int invalid,expected;
+        int invalid,expected,previews;
         String partial="";
         final List<String> errors=new ArrayList<>();
         void reject(String reason){invalid++;if(errors.size()<20)errors.add(reason);}
         TocAudit finish(JSONArray rows)throws Exception{
             TocAudit result=TocAudit.analyze(rows);
             result.malformed+=invalid;
+            if(previews>0)result.issue("B","忽略最新章节预览 "+previews+" 条；相同链接已在完整正文目录中找到");
             if(!partial.isEmpty())result.issue("C",partial);
             for(String error:errors)result.issue("C",error);
             if(expected>result.rows.length())
@@ -394,7 +397,9 @@ final class Source {
             String more=complete?nextPage(doc,address,next):null;
             if(toc)doc.select("nav").remove();
             int before=seen.size();
-            for(Element item:(toc?chapters:results).all(doc)){
+            Elements selected=(toc?chapters:results).all(doc);
+            if(toc){final String pageAddress=address;CatalogSections.Result filtered=CatalogSections.filter(selected,row->resolve(pageAddress,link.value(row,true)));selected=filtered.rows;facts.previews+=filtered.skipped;}
+            for(Element item:selected){
                 if(Thread.currentThread().isInterrupted())throw new InterruptedIOException("目录读取已取消");
                 String label=(toc?chapter:title).value(item,false);
                 if(label.isEmpty()||label.length()>160){
