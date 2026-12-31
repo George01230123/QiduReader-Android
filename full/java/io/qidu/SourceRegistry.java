@@ -30,6 +30,19 @@ final class SourceRegistry {
     private JSONObject entries(){return data.optJSONObject("entries");}
     synchronized JSONObject entry(String id){JSONObject value=entries().optJSONObject(id);try{return value==null?new JSONObject():new JSONObject(value.toString());}catch(JSONException ex){return new JSONObject();}}
     synchronized void remember(Source source,String origin,long time)throws IOException{
+        rememberAll(Collections.singletonList(source),origin,time);
+    }
+    synchronized void rememberAll(Collection<Source> batch,String origin,long time)throws IOException{
+        if(batch.isEmpty())return;
+        JSONObject old=data;
+        try{
+            data=new JSONObject(old.toString());
+            for(Source item:batch)updateEntry(item,origin,time);
+            persist();
+        }catch(JSONException ex){data=old;throw new IOException("书源元数据格式错误",ex);}
+        catch(IOException ex){data=old;throw ex;}
+    }
+    private void updateEntry(Source source,String origin,long time)throws IOException{
         JSONObject all=entries(),old=all.optJSONObject(source.id);JSONArray history;
         try{history=old==null?new JSONArray():new JSONArray(old.optJSONArray("history")==null?"[]":old.optJSONArray("history").toString());}catch(JSONException ex){throw new IOException("书源版本记录格式错误",ex);}
         String digest=sha(source.raw);boolean changed=old==null||!digest.equals(old.optString("digest"));
@@ -38,7 +51,7 @@ final class SourceRegistry {
         JSONObject value;try{value=old==null?new JSONObject():new JSONObject(old.toString());}catch(JSONException ex){throw new IOException("书源元数据格式错误",ex);}
         try{value.put("id",source.id);value.put("name",source.name);value.put("host",source.host);value.put("digest",digest);value.put("origin",safeOrigin(origin));value.put("updatedAt",Math.max(0,time));
             if(changed){value.put("status",UNTESTED);value.remove("reason");}if(!value.has("priority"))value.put("priority",0);if(!value.has("category"))value.put("category",category(source.group));value.put("history",history);all.put(source.id,value);
-        }catch(JSONException ex){throw new IOException("书源元数据更新失败",ex);}persist();
+        }catch(JSONException ex){throw new IOException("书源元数据更新失败",ex);}
     }
     synchronized void checked(String id,String status,String reason,long time)throws IOException{
         if(!VERIFIED.equals(status)&&!SEARCH_OK.equals(status)&&!FAILED.equals(status)&&!UNTESTED.equals(status))throw new IOException("无效检测状态");

@@ -1,3 +1,4 @@
 Qidu Reader for Android · GPL-3.0-only
 OkHttp, Okio (Square), Kotlin standard library (JetBrains) and JetBrains annotations · Apache License 2.0
 jsoup · MIT License (see META-INF/jsoup/LICENSE)
+RE2/J 1.8 · https://github.com/google/re2j (see RE2J-LICENSE.txt)

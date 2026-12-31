@@ -23,13 +23,13 @@ final class Bookmarks {
             setContentDescription("添加书签");
         }
         @Override protected void onDraw(Canvas canvas){
-            float w=getWidth()*.69f,h=m.dp(21),left=(getWidth()-w)/2;
-            float y=m.dp(3);
+            float w=m.dp(15),h=m.dp(20),left=(getWidth()-w)/2;
+            float y=(getHeight()-h)/2;
             shape.reset();shape.moveTo(left,y);shape.lineTo(left+w,y);shape.lineTo(left+w,y+h);
             shape.lineTo(left+w/2,y+h*.74f);shape.lineTo(left,y+h);shape.close();
             paint.setColor(marked?(m.night?0xfff2ad82:0xffb54f31):m.muted);
             paint.setStyle(marked?Paint.Style.FILL:Paint.Style.STROKE);
-            paint.setStrokeWidth(m.dp(1));paint.setStrokeJoin(Paint.Join.ROUND);
+            paint.setStrokeWidth(m.getResources().getDisplayMetrics().density*1.6f);paint.setStrokeJoin(Paint.Join.ROUND);
             canvas.drawPath(shape,paint);
         }
     }

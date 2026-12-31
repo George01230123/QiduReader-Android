@@ -25,7 +25,14 @@ public class DownloadSelectionWakeTest {
             java.lang.reflect.Field field=DownloadQueue.class.getDeclaredField("dispatcher");field.setAccessible(true);
             ((ScheduledExecutorService)field.get(controlled)).submit(()->{}).get(2,TimeUnit.SECONDS);
 
-            screen.enqueueDownloads(fresh,List.of(0));screen.task.get(2,TimeUnit.SECONDS);
+            screen.enqueueDownloads(fresh,List.of(0));
+            android.app.AlertDialog rights=org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+            assertTrue(rights.isShowing());
+            android.widget.Button approve=rights.getButton(android.content.DialogInterface.BUTTON_POSITIVE);
+            assertEquals("确认有权下载",approve.getText().toString());
+            approve.performClick();
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+            screen.task.get(2,TimeUnit.SECONDS);
             assertTrue("New manual selection must start without continue-all",DownloadQueueTest.await(()->
                 screen.library.downloadTasks().stream().anyMatch(t->t.catalogId.equals(fresh.id)&&t.state.equals(Library.DOWNLOAD_COMPLETED))));
             assertTrue("Existing paused book must stay paused",screen.library.downloadTasks().stream()

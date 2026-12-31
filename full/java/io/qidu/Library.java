@@ -228,7 +228,7 @@ final class Library implements AutoCloseable {
             }
             sourceDb.setTransactionSuccessful();
         }finally{sourceDb.endTransaction();}
-        if(sourceRegistry!=null)for(Source source:unique.values())try{sourceRegistry.remember(source,origin,System.currentTimeMillis());}catch(IOException ignored){}
+        if(sourceRegistry!=null)try{sourceRegistry.rememberAll(unique.values(),origin,System.currentTimeMillis());}catch(IOException ignored){}
     }
     WebsiteAdapter adapter(String id)throws Exception{return adapter(source(id));}
     private WebsiteAdapter adapter(Source source)throws Exception{return createAdapter(source);}
@@ -245,7 +245,7 @@ final class Library implements AutoCloseable {
           return audit;
     }
     private String chapterText(Source source,String title,String address)throws Exception{
-        return CuratedWebsiteAdapter.supports(source)?adapter(source).chapter(title,address):source.downloadText(address);
+        return CuratedWebsiteAdapter.supports(source)?adapter(source).chapter(title,address):source.checkedText(title,address);
     }
     void setSourceEnabled(String id,boolean enabled){
         ContentValues values=new ContentValues();values.put("enabled",enabled?1:0);values.put("updated",System.currentTimeMillis());
@@ -418,7 +418,7 @@ final class Library implements AutoCloseable {
         try(Cursor rows=sourceDb.query("sources",new String[]{"raw"},null,null,null,null,"name COLLATE NOCASE, id")){
             while(rows.moveToNext()){
                 String raw=rows.getString(0);int size=raw.getBytes(StandardCharsets.UTF_8).length+(count==0?0:1);
-                if(bytes+size+1>maxBytes)throw new Source.Invalid("书源备份超过 2 MiB，请先减少已保存的书源再导出");
+                if(bytes+size+1>maxBytes)throw new Source.Invalid("书源备份超过 16 MiB，请先减少已保存的书源再导出");
                 if(count++>0)json.append(',');
                 json.append(raw);bytes+=size;
             }
@@ -627,7 +627,7 @@ final class Library implements AutoCloseable {
                 Source source;String text;
                 try{
                     source=chapterSource(c,index);
-                    text=chapterText(source,c.name(index),c.rows.getJSONObject(index).getString("url"));
+                    text=chapterText(source,BookAudit.proofName(c,index),c.rows.getJSONObject(index).getString("url"));
                     Source.validateChapter(c.name(index),text);
                 }catch(Exception failure){
                     fallback.recover(c,index,taskId,failure);
@@ -650,7 +650,7 @@ final class Library implements AutoCloseable {
             Source actual;String text;
             try{
                 actual=chapterSource(from,pos);
-                text=chapterText(actual,from.name(pos),from.rows.getJSONObject(pos).getString("url"));
+                text=chapterText(actual,BookAudit.proofName(from,pos),from.rows.getJSONObject(pos).getString("url"));
                 Source.validateChapter(from.name(pos),text);
             }catch(Exception failure){
                 if(task.replace||from!=c)throw failure;

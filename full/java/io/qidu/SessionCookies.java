@@ -18,6 +18,7 @@ final class SessionCookies implements CookieJar {
         while(cookies.size()>32)cookies.remove(0);
         hosts.put(url.host(),cookies);while(hosts.size()>64)hosts.remove(hosts.keySet().iterator().next());
     }
+    synchronized void clearHost(String host){hosts.remove(host);}
     @Override public synchronized List<Cookie> loadForRequest(HttpUrl url){
         List<Cookie> stored=hosts.get(url.host());if(stored==null)return Collections.emptyList();
         long now=System.currentTimeMillis();stored.removeIf(c->c.expiresAt()<=now);

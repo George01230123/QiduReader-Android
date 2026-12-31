@@ -329,6 +329,7 @@ final class DownloadPanel {
                 LinearLayout l=screen.sheet("下载报告");
                 l.addView(screen.label(book.title,18,screen.ink));
                 l.addView(screen.label(text,15,screen.ink));
+                l.addView(screen.button("全书核对",()->new AuditPanel(screen,book).scan()));
                 l.addView(screen.button("重新检测缺失章节",()->screen.inspectAgain(book)));
                 l.addView(screen.action("返回下载管理",screen::downloadManager));
                 if(!errors.isEmpty())l.addView(screen.label("失败详情（前 30 条）\n"+String.join("\n",errors),14,screen.ink));

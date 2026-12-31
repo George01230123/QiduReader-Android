@@ -58,6 +58,13 @@ public class DownloadManagerUiTest {
         assertNotNull(find(content,"加入下载队列"));
         find(content,"选择前 50 个未缓存章节").performClick();
         find(content,"加入下载队列").performClick();
+        android.app.AlertDialog rights=org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+        assertTrue(rights.isShowing());
+        android.widget.Button approve=rights.getButton(android.content.DialogInterface.BUTTON_POSITIVE);
+        assertEquals("确认有权下载",approve.getText().toString());
+        approve.performClick();
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+
         java.lang.reflect.Field taskField=Class.forName("io.qidu.FullMain").getDeclaredField("task");taskField.setAccessible(true);
         java.util.concurrent.Future<?> task=(java.util.concurrent.Future<?>)taskField.get(main);
         task.get(2,java.util.concurrent.TimeUnit.SECONDS);

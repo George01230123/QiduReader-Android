@@ -28,7 +28,15 @@ final class TocAudit {
     final Set<Integer> abnormal=new TreeSet<>();
     final List<int[]> gaps=new ArrayList<>();
     String grade="A";
-    int missing,duplicates,malformed,skipped,moved;
+    int missing,duplicates,malformed,skipped,moved,notices,confirmed,renumbered;
+    static boolean updateNotice(String name){
+        return name.trim().matches("(?:今天|今日|明天|明日|今晚|今明)(?:无更|停更|请假|休息|不更新)(?:一天|两天)?[！!。]?");
+    }
+    static String neighbors(JSONObject left,JSONObject row,JSONObject right)throws Exception{
+        JSONArray data=new JSONArray();
+        for(JSONObject r:Arrays.asList(left,row,right))data.put(r.getString("url")).put(r.getString("name"));
+        return Library.key(data.toString());
+    }
     int normal(){return rows.length()-abnormal.size();}
     void issue(String level,String text){
         if(grade.compareTo(level)<0)grade=level;
@@ -36,6 +44,20 @@ final class TocAudit {
     }
     static TocAudit analyze(JSONArray input)throws Exception{
         TocAudit report=new TocAudit();
+        // A 2,1,3,4 reversal at a volume boundary otherwise merges two entire volumes.
+        for(int i=1;i+3<input.length();i++){
+            if(num(input.getJSONObject(i-1))<10||num(input.getJSONObject(i))!=2||
+                num(input.getJSONObject(i+1))!=1||num(input.getJSONObject(i+2))!=3||num(input.getJSONObject(i+3))!=4)continue;
+            String v=volume(input.getJSONObject(i).optString("name"));
+            if(!v.equals(volume(input.getJSONObject(i+1).optString("name")))||
+                !v.equals(volume(input.getJSONObject(i+2).optString("name")))||
+                !v.equals(volume(input.getJSONObject(i+3).optString("name"))))continue;
+            JSONArray fixed=new JSONArray();
+            for(int j=0;j<input.length();j++)fixed.put(input.get(j==i?i+1:j==i+1?i:j));
+            input=fixed;
+            report.moved+=2;
+            report.issue("B","第 "+(i+1)+"、"+(i+2)+" 行卷首页次序为 2、1、3、4，已调整为 1、2、3、4");
+        }
         Map<String,Integer> links=new HashMap<>();
         List<Integer> group=new ArrayList<>();
         String volume="";
@@ -64,6 +86,7 @@ final class TocAudit {
             }
             if(n>=0){group.add(at);previous=n;}
             else if(unnumbered.putIfAbsent(name,at)!=null){
+                if(updateNotice(name)){report.notices++;continue;}
                 report.duplicates++;report.abnormal.add(at);report.abnormal.add(unnumbered.get(name));
                 report.issue("C","同名不同链接 · "+name+"，保留两条");
             }
@@ -128,7 +151,11 @@ final class TocAudit {
             if(i==0&&n>1){
                 issue("B","本段从第 "+n+" 章开始，无法确定此前是否有章节");abnormal.add(p);
             }
-            if(i>0&&n>last+1&&n>high){
+            if(row.has("numberOriginal"))renumbered++;
+            if(i>0&&i+1<size&&n==last+2&&last==high&&num(numbered.get(i+1))==n+1
+                &&row.has("checkedJump")&&row.optString("checkedJump").equals(neighbors(numbered.get(i-1),row,numbered.get(i+1)))){
+                confirmed++;
+            }else if(i>0&&n>last+1&&n>high){
                 int from=Math.max(high,last)+1;
                 int left=places.get(i-1);
                 boolean gap=false;
@@ -153,7 +180,8 @@ final class TocAudit {
         }
     }
     String summary(){
-        return grade+" 级 · 有效目录 "+rows.length()+" 条 · 正常 "+normal()+" 条\n疑似缺号 "+missing+" · 重复编号或链接 "+duplicates+" · 解析异常 "+malformed+" · 已纠正错位 "+moved;
+        return grade+" 级 · 有效目录 "+rows.length()+" 条 · 正常 "+normal()+" 条\n疑似缺号 "+missing+" · 重复编号或链接 "+duplicates+" · 解析异常 "+malformed+" · 已纠正错位 "+moved
+            +(confirmed+renumbered+notices==0?"":"\n人工核实跳号 "+confirmed+" · 校正重号 "+renumbered+" · 同名更新通知 "+notices);
     }
     static int num(JSONObject row){return number(row.optString("name"));}
 }

@@ -2,16 +2,26 @@
 
 栖读是一款 Android 阅读器。你可以导入 TXT 和 EPUB，调整排版、做笔记，也可以在 Full 版中搜索网文、按章下载，离线继续阅读。
 
+## 使用前请阅读
+
+**请先阅读[法律免责声明与使用须知](DISCLAIMER.md)。** 请仅在许可或法律允许的范围内使用作品。联网搜索、书源检测及下载会向相应网站发送请求。能在线阅读不代表有权下载整书或对外传播。应用内可在「设置 → 法律免责声明」离线查看全文。
+
 ## 下载安装
 
 | 版本 | 适合的阅读方式 | 安装包 | 校验 |
 | --- | --- | --- | --- |
-| **Full 0.4.1 正式版** | 本地书籍、在线找书、书源管理、章节下载 | [下载 Full APK](https://github.com/George01230123/QiduReader-Android/releases/download/v0.4.1/QiduReader-Full-0.4.1.apk) | [SHA-256](https://github.com/George01230123/QiduReader-Android/releases/download/v0.4.1/QiduReader-Full-0.4.1.apk.sha256) |
-| Lite 0.3.5 | 仅读本地书籍，无联网权限 | [下载 Lite APK](https://github.com/George01230123/QiduReader-Android/releases/download/v0.3.5/QiduReader-Lite-0.3.5.apk) | [SHA-256](https://github.com/George01230123/QiduReader-Android/releases/download/v0.3.5/QiduReader-Lite-0.3.5.apk.sha256) |
+| **Full 0.4.2 正式版** | 本地书籍、在线找书、书源管理、章节下载 | [下载 Full APK](https://github.com/George01230123/QiduReader-Android/releases/download/v0.4.2/QiduReader-Full-0.4.2.apk) | [SHA-256](https://github.com/George01230123/QiduReader-Android/releases/download/v0.4.2/QiduReader-Full-0.4.2.apk.sha256) |
+| Lite 0.3.6 | 仅读本地书籍，无联网权限 | [下载 Lite APK](https://github.com/George01230123/QiduReader-Android/releases/download/v0.4.2/QiduReader-Lite-0.3.6.apk) | [SHA-256](https://github.com/George01230123/QiduReader-Android/releases/download/v0.4.2/QiduReader-Lite-0.3.6.apk.sha256) |
 
 需要 Android 8.0 或更高版本。下载 .apk 安装即可。已安装同签名 Full 预览版的用户可直接覆盖升级，请保留应用数据。Full 和 Lite 可以同时安装，书架与阅读进度各自独立。
 
-[正式版说明](https://github.com/George01230123/QiduReader-Android/releases/tag/v0.4.1) · [全部版本](https://github.com/George01230123/QiduReader-Android/releases) · [Windows 版](https://github.com/George01230123/QiduReader)
+[正式版说明](https://github.com/George01230123/QiduReader-Android/releases/tag/v0.4.2) · [全部版本](https://github.com/George01230123/QiduReader-Android/releases) · [Windows 版](https://github.com/George01230123/QiduReader)
+
+## 本次更新
+
+- 阅读页书签左侧新增返回箭头，退出时保存阅读位置。Full 和 Lite 均可在设置中离线查看法律声明。
+- Full 增加全书核对、目录编号复核和更多书源规则支持。批量下载前请确认有权保存所选内容。
+- 支持部分 JS 字符串处理、动态搜索表单和嵌套 JSON。需要任意脚本、跨域调用或浏览器验证的书源仍可能无法使用。[兼容范围与验收记录](docs/v0.4.2-acceptance.md)
 
 ## 从哪里开始读
 
@@ -73,4 +83,4 @@ local.properties、Gradle 缓存和调试签名密钥不包含在交付包中。
 
 ## 验证与限制
 
-Full 0.4.1 的验收记录见[正式发布页](https://github.com/George01230123/QiduReader-Android/releases/tag/v0.4.1)。Lite 离线运行，Full 构建命令增加 -Pfull。构建使用 JDK 21、SDK 35。执行 .\gradlew.bat assembleRelease 可构建未签名版本，需另行签名。GitHub 发布的 APK 使用项目专用签名，私钥不包含在仓库中。EPUB 限常见可重排、无 DRM 的书籍，不支持完整 CSS 或手动编码切换。
+Full 0.4.2 的验收记录见[正式发布页](https://github.com/George01230123/QiduReader-Android/releases/tag/v0.4.2)。Lite 离线运行，Full 构建命令增加 -Pfull。构建使用 JDK 21、SDK 35。执行 .\gradlew.bat assembleRelease 可构建未签名版本，需另行签名。GitHub 发布的 APK 使用项目专用签名，私钥不包含在仓库中。EPUB 限常见可重排、无 DRM 的书籍，不支持完整 CSS 或手动编码切换。

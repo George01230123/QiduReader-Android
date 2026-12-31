@@ -11,7 +11,7 @@ import org.json.JSONObject;
 final class RuleStream {
     static final int MAX_BYTES=64*1024*1024;
     private static final int MAX_RULE_CHARS=128*1024;
-    private static final int MAX_PREVIEW=2*1024*1024;
+    static final int MAX_PREVIEW=16*1024*1024;
     static final class Result {
         final LinkedHashMap<String,Source> good=new LinkedHashMap<>();
         final LinkedHashMap<String,Integer> skipped=new LinkedHashMap<>();
@@ -29,13 +29,13 @@ final class RuleStream {
                 candidate=new Source(raw);
             }catch(Exception e){
                 String why=e instanceof Source.Invalid?e.getMessage():"书源缺少必需字段";
-                String group=why.contains("HTTPS")?"非 HTTPS 或跨域地址":why.contains("搜索仅")?"搜索或静态请求配置不支持":why.contains("固定文字")?"文本清理表达式不支持":why.contains("JSONPath")?"JSON 路径不支持":why.contains("脚本")||why.contains("登录")?"脚本库、登录或动态操作不支持":why.contains("选择器")||why.contains("取值")||why.contains("规则")?"选择器或提取语法不支持":"缺少字段或格式不符";
+                String group=why.contains("HTTPS")?"非 HTTPS 或跨域地址":why.contains("搜索仅")?"搜索或静态请求配置不支持":(why.contains("固定文字")||why.contains("清理表达式"))?"文本清理表达式不支持":why.contains("JSONPath")?"JSON 路径不支持":why.contains("脚本")||why.contains("登录")?"脚本库、登录或动态操作不支持":why.contains("选择器")||why.contains("取值")||why.contains("规则")?"选择器或提取语法不支持":"缺少字段或格式不符";
                 skipAs(group,why);return;
             }
             Source old=good.get(candidate.id);
             int next=used+size(candidate)-size(old);
-            if((old==null&&good.size()>=2000)||next>MAX_PREVIEW){
-                reason="预览已达 2000 条或 2 MiB 上限，超出的规则已跳过";
+            if((old==null&&good.size()>=Library.MAX_SOURCES)||next>MAX_PREVIEW){
+                reason="预览已达 5000 条或 16 MiB 上限，超出的规则已跳过";
                 count("超过预览上限");
                 return;
             }

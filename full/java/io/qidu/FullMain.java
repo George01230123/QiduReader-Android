@@ -16,7 +16,7 @@ import okhttp3.HttpUrl;
 import io.qidu.Library.Catalog;
 
 public final class FullMain extends Main {
-    static final int SOURCE_FILE_LIMIT=2*1024*1024;
+    static final int SOURCE_FILE_LIMIT=RuleStream.MAX_PREVIEW;
     static final String TICKMAO_GITHUB_RAW="https://raw.githubusercontent.com/tickmao/Novel/master/sources/legado/full.json";
     Library library;
     DownloadQueue downloadQueue;
@@ -149,10 +149,29 @@ public final class FullMain extends Main {
         });
     }
     private final NearbyChapters nearby=new NearbyChapters();
+    @Override CharSequence displayHeading(CharSequence raw){
+        Catalog c=currentBook;
+        if(c!=null&&selected>=0&&selected<c.ids.size()&&c.ids.get(selected).equals(id)
+            &&c.rows.optJSONObject(selected).has("originalName"))
+            return NumberReview.heading(raw,BookAudit.original(c,selected),c.name(selected));
+        return raw;
+    }
     @Override Book openBook(String key)throws Exception{
         if(!key.startsWith("web_"))return super.openBook(key);
         Book opened=nearby.take(key,bookDir(key));
-        return opened!=null?opened:super.openBook(key);
+        if(opened==null)opened=super.openBook(key);
+        Catalog current=currentBook;
+        Integer pos=current==null?null:current.positions.get(key);
+        if(pos!=null&&current.rows.optJSONObject(pos).has("originalName")){
+            try{BookAudit.hideEmbeddedTitle(opened,BookAudit.original(current,pos),current.name(pos));}
+            catch(java.io.IOException e){opened.close();throw e;}
+        }
+        String fold=library.db.getString("fold:"+key,"");
+        if(!fold.isEmpty()&&pos!=null){
+            try{NoticeAudit.apply(opened,fold,current.name(pos));}
+            catch(Exception e){opened.close();return super.openBook(key);}
+        }
+        return opened;
     }
     @Override public void onTrimMemory(int level){
         super.onTrimMemory(level);
@@ -287,7 +306,7 @@ public final class FullMain extends Main {
         String demoId=Library.sourceId(Source.DEMO,"栖读示例 · 离线");
         boolean hasDemo=false;for(Library.SourceEntry source:all)if(source.id.equals(demoId)){hasDemo=true;break;}
         if(!hasDemo)l.addView(button("试用离线示例《雨停以后》",()->parse(Demo.json)));
-        l.addView(label("共 "+all.size()+" / "+Library.MAX_SOURCES+" 个 · 统计仅记录主动请求并保存在本地。CSS 基础规则可用，脚本规则会被拒绝。",13,muted));
+        l.addView(label("共 "+all.size()+" / "+Library.MAX_SOURCES+" 个 · 统计仅记录主动请求并保存在本地。支持 CSS、部分 XPath、JSONPath、动态搜索表单及常用 JS 转换。",13,muted));
         EditText filter=entry("搜索书源名称、分组或域名");l.addView(filter);
         ArrayList<Library.SourceEntry> visible=new ArrayList<>(all);
         Map<String,Library.SourceStats> statsBySource=library.sourceStats();
@@ -337,7 +356,8 @@ public final class FullMain extends Main {
             }
         });
         if(!all.isEmpty())l.addView(button("去找书",this::search));
-        l.addView(label("只导入你信任且有权使用的书源。当前不会执行脚本或访问本地文件。",13,muted));
+        l.addView(label("只导入你信任且有权使用的书源。动态搜索可能先访问书源首页。仅转换受支持的 JS，不运行任意脚本。",13,muted));
+        l.addView(action("法律免责声明",this::showDisclaimer));
         showSheet(l,-1);
     }
     @Override protected void onActivityResult(int code,int result,Intent data){
@@ -571,7 +591,7 @@ public final class FullMain extends Main {
             }
         }catch(JSONException ignored){}
         run("校验规则",()->{
-            if(json.getBytes(java.nio.charset.StandardCharsets.UTF_8).length>SOURCE_FILE_LIMIT)throw new Source.Invalid("书源文件超过 2 MiB 限制");
+            if(json.getBytes(java.nio.charset.StandardCharsets.UTF_8).length>SOURCE_FILE_LIMIT)throw new Source.Invalid("书源文件超过 16 MiB 限制");
             int depth=0;boolean quoted=false;
             for(int i=0;i<json.length();i++){
                 char ch=json.charAt(i);
@@ -583,7 +603,7 @@ public final class FullMain extends Main {
             }
             if(depth!=0||quoted)throw new Source.Invalid("JSON 不完整");
             JSONArray a=json.trim().startsWith("[")?new JSONArray(json):new JSONArray().put(new JSONObject(json));
-            if(a.length()==0||a.length()>2000)throw new Source.Invalid("一次最多导入 2000 个书源");
+            if(a.length()==0||a.length()>Library.MAX_SOURCES)throw new Source.Invalid("一次最多导入 5000 个书源");
             Map<String,Source> good=new LinkedHashMap<>();String reason="";
             for(int i=0;i<a.length();i++){
                 try{Source s=new Source(a.getJSONObject(i));good.put(s.id,s);}
@@ -609,7 +629,7 @@ public final class FullMain extends Main {
     }
     Runnable review(Map<String,Source> good,int scanned,String reason,String origin,String transfer)throws Exception{
             long total=library.sourceCount();
-            StringBuilder msg=new StringBuilder(transfer+"启用后，搜索词和阅读请求会发送至所选网站。\n");
+            StringBuilder msg=new StringBuilder("请确认书源可信且有权使用。导入规则不授予作品下载或传播权。\n"+transfer+"旧 HTTP 地址仅尝试同站 HTTPS。规则可解析不代表站点在线，建议导入后批量检测。启用后，搜索词和阅读请求会发送至所选网站。\n");
             for(Source s:good.values()){
                 boolean exists=library.sourceEntry(s.id)!=null;
                 if(!exists)total++;
@@ -622,6 +642,7 @@ public final class FullMain extends Main {
                 CheckBox enableNew=new CheckBox(this);enableNew.setText("启用新增书源（已有启停选择保持不变）");enableNew.setChecked(good.size()<=50);
                 LinearLayout content=box(false);ScrollView preview=new ScrollGrip.Pane(this);TextView text=label(msg.toString(),14,ink);text.setTextIsSelectable(true);preview.addView(text);
                 int height=msg.length()>1200?Math.min(dp(360),getResources().getDisplayMetrics().heightPixels/2):-2;
+                content.addView(action("查看法律免责声明",this::showDisclaimer));
                 content.addView(preview,new LinearLayout.LayoutParams(-1,height));content.addView(enableNew);
                 new AlertDialog.Builder(this).setTitle("导入 "+good.size()+" 个书源？").setView(content)
                 .setOnCancelListener(d->repositoryReviewStatus(origin,"已取消导入",0)).setNegativeButton("取消",(d,i)->repositoryReviewStatus(origin,"已取消导入",0)).setPositiveButton("导入",(d,i)->{
@@ -877,6 +898,7 @@ public final class FullMain extends Main {
         automatic.setOnCheckedChangeListener((v,on)->library.db.edit().putBoolean("autoSwitch",on).apply());
         l.addView(automatic);
         l.addView(label("原书源停用、请求失败或正文校验失败时，向最多 15 条已启用的备用书源发送书名，核对作品和章节后再保存。已有缓存优先，本地阅读不会联网。",14,muted));
+        l.addView(button("全书核对",()->new AuditPanel(this,c).scan()));
         l.addView(button("检测并补齐目录缺章",()->new CatalogReview(this,c,-1,0,0).repairStored()));
         l.addView(label("补齐本地正文 · 按目录位置，从 1 开始。仅下载所选范围内未缓存的章节。",14,muted));
         EditText first=entry("起始位置"),last=entry("结束位置");
@@ -959,7 +981,17 @@ public final class FullMain extends Main {
         }));
         showSheet(l,-1);
     }
+    void confirmDownloadRights(Runnable proceed){
+        AlertDialog confirm=new AlertDialog.Builder(this).setTitle("请确认下载权限")
+            .setMessage("在线阅读不代表有权下载整书。下载会向书源网站发送请求，并在本机保存副本。请确认你有权下载所选章节，不得绕过付费或访问限制。")
+            .setNeutralButton("查看声明",null).setNegativeButton("取消",null)
+            .setPositiveButton("确认有权下载",(dialog,which)->proceed.run()).show();
+        confirm.getButton(DialogInterface.BUTTON_NEUTRAL).setOnClickListener(v->showDisclaimer());
+    }
     void enqueueDownloads(Catalog c,List<Integer> selected){
+        confirmDownloadRights(()->enqueueAuthorized(c,selected));
+    }
+    private void enqueueAuthorized(Catalog c,List<Integer> selected){
         closePanel();LinearLayout progress=box(false);progress.setPadding(dp(24),dp(20),dp(24),dp(24));
         progress.addView(label("正在加入下载队列…",17,ink));showSheet(progress,-2);
         Dialog active=panel;active.setCancelable(false);

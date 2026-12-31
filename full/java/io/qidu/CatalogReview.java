@@ -182,6 +182,10 @@ final class CatalogReview {
     }
     private void accept(boolean abnormalOnly){accept(abnormalOnly,false);}
     private void accept(boolean abnormalOnly,boolean normalOnly){
+        if(mode<0)acceptAuthorized(abnormalOnly,normalOnly);
+        else ui.confirmDownloadRights(()->acceptAuthorized(abnormalOnly,normalOnly));
+    }
+    private void acceptAuthorized(boolean abnormalOnly,boolean normalOnly){
         ui.run(mode<0?"更新目录":"加入下载队列",()->{
             List<Integer> selected=mode<0?new ArrayList<>():ChapterSelection.choose(fresh,mode,first,last,current);
             if(normalOnly){

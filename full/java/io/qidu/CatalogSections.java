@@ -24,16 +24,20 @@ final class CatalogSections {
   }
   return "";
  }
- private static boolean preview(String label){return label.contains("最新章节")||label.contains("最新更新");}
+ private static boolean preview(String label){return label.contains("最新章节")||label.contains("最新更新")||label.matches(".*最新\\s*\\d{1,4}\\s*章节.*");}
  private static boolean full(String label){return !preview(label)&&(label.contains("正文")||label.contains("全部章节")||label.contains("完整目录")||label.contains("章节目录"));}
- static Result filter(Elements input,Address address){
+ static Result filter(Elements input,Address address){return filter(input,address,null);}
+ static Result filter(Elements input,Address address,Set<String> deferred){
   CatalogSections sections=new CatalogSections();Set<String> fullLinks=new HashSet<>();Map<Element,String> labels=new IdentityHashMap<>(),urls=new IdentityHashMap<>();
   for(Element row:input){
    String label=sections.heading(row);labels.put(row,label);String url=null;try{url=address.of(row);}catch(Source.Invalid ignored){}
    urls.put(row,url);if(url!=null&&full(label))fullLinks.add(url);
   }
   Result result=new Result();
-  for(Element row:input){String url=urls.get(row);if(url!=null&&preview(labels.get(row))&&fullLinks.contains(url))result.skipped++;else result.rows.add(row);}
+  for(Element row:input){String url=urls.get(row);if(url!=null&&preview(labels.get(row))&&(fullLinks.contains(url)||deferred!=null&&!fullLinks.isEmpty()&&deferred.size()<500)){
+    if(deferred!=null)deferred.add(url);
+    result.skipped++;
+   }else result.rows.add(row);}
   return result;
  }
 }

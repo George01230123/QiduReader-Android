@@ -135,7 +135,7 @@ public class Main extends Activity {
   homeSettingsButton();
  }
  static final String RELEASES="https://github.com/George01230123/QiduReader-Android/releases/";
- static final String FULL_APK=RELEASES+"download/v0.4.0-preview08/QiduReader-Full-0.4.0-preview08.apk";
+ static final String FULL_APK=RELEASES+"download/v0.4.2/QiduReader-Full-0.4.2.apk";
  String edition(){return "Lite · 离线版";}
  void openLibrary(){if(personal==null){toast("书库尚未准备好");return;}new PersonalLibraryPanel(this).show();}
  void openLibraryEntry(PersonalLibrary.Entry entry){
@@ -171,8 +171,36 @@ public class Main extends Activity {
   l.addView(label(edition()+"  "+BuildConfig.VERSION_NAME,14,accent));
   l.addView(label("阅读方式",16,ink));
   modeChoices(l);
+  l.addView(action("法律免责声明",this::showDisclaimer));
   updateSettings(l);
   ScrollView wrap=new ScrollGrip.Pane(this);wrap.addView(l);showSheet(wrap,-2);
+ }
+ void showDisclaimer(){
+  SpannableStringBuilder text=new SpannableStringBuilder();
+  try(BufferedReader reader=new BufferedReader(new InputStreamReader(getAssets().open("DISCLAIMER.md"),java.nio.charset.StandardCharsets.UTF_8))){
+   String line;
+   while((line=reader.readLine())!=null){
+    if(line.startsWith("# "))continue;
+    boolean heading=line.startsWith("## ");
+    if(heading)line=line.substring(3);
+    if(line.startsWith("- "))line="• "+line.substring(2);
+    int start=text.length();
+    String[] pieces=line.split("\\*\\*",-1);
+    for(int i=0;i<pieces.length;i++){
+     int at=text.length();text.append(pieces[i]);
+     if(i%2==1)text.setSpan(new StyleSpan(Typeface.BOLD),at,text.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    }
+    if(heading){
+     text.setSpan(new StyleSpan(Typeface.BOLD),start,text.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+     text.setSpan(new RelativeSizeSpan(1.12f),start,text.length(),Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+    }
+    text.append('\n');
+   }
+  }catch(IOException error){toast("无法读取声明，请查看项目仓库的 DISCLAIMER.md");return;}
+  AlertDialog dialog=new AlertDialog.Builder(this).setTitle("法律免责声明与使用须知")
+      .setMessage(text).setPositiveButton("关闭",null).show();
+  TextView message=dialog.findViewById(android.R.id.message);
+  if(message!=null){message.setTextIsSelectable(true);message.setLineSpacing(dp(2),1.08f);}
  }
  void updateSettings(LinearLayout panel){
   panel.addView(label("应用更新",16,ink));panel.addView(label("Lite 仅供离线阅读。想导入书源，请安装 Full，两个版本的书架独立。",13,muted));
@@ -269,6 +297,7 @@ public class Main extends Activity {
   navigation.remember();back=current();footnote=false;pendingBookmark=mark;closePanel();render(dest);
  }
  File bookDir(String k){return new File(root,k);}
+ CharSequence displayHeading(CharSequence raw){return raw;}
  Book openBook(String key)throws Exception{return Book.open(bookDir(key));}
  void open(String k){
   if(busy)return;waiting("正在打开…");prefs.edit().remove("active").commit();
@@ -418,6 +447,7 @@ public class Main extends Activity {
     try{
     cache.width(width);
     CharSequence raw=cache.text(book,p,r.level>0?0:ReaderTypography.indent(Main.this,t,width),r.level>0?0:dp(style.paragraph));
+    if(p==0)raw=displayHeading(raw);
     if(records.hasHighlights(p)){
      SpannableString decorated=new SpannableString(raw);
      records.paint(decorated,p);raw=decorated;
@@ -432,13 +462,31 @@ public class Main extends Activity {
   final ListView reader=list;
   FrameLayout surface=new FrameLayout(this);themes.apply(surface,style);surface.addView(reader,-1,-1);configureViewport();
   marks=new Bookmarks(this);
-  LinearLayout bookmarkBar=box(true);bookmarkBar.setPadding(dp(margin),0,dp(8),0);
+  LinearLayout bookmarkBar=box(true);bookmarkBar.setPadding(dp(2),0,dp(8),0);
+  View exitReader=new View(this){
+   final Paint pen=new Paint(Paint.ANTI_ALIAS_FLAG);
+   final Path arrow=new Path();
+   @Override protected void onDraw(Canvas canvas){
+    float x=getWidth()*.48f,y=getHeight()*.5f;
+    pen.setColor(muted);pen.setStyle(Paint.Style.STROKE);pen.setStrokeWidth(dp(2));
+    pen.setStrokeCap(Paint.Cap.ROUND);pen.setStrokeJoin(Paint.Join.ROUND);
+    arrow.reset();arrow.moveTo(x+dp(4),y-dp(8));arrow.lineTo(x-dp(4),y);arrow.lineTo(x+dp(4),y+dp(8));
+    canvas.drawPath(arrow,pen);
+   }
+  };
+  exitReader.setTag("exit-reader");
+  exitReader.setContentDescription("退出阅读，返回书架");exitReader.setFocusable(true);
+  android.util.TypedValue ripple=new android.util.TypedValue();
+  if(getTheme().resolveAttribute(android.R.attr.selectableItemBackgroundBorderless,ripple,true)&&ripple.resourceId!=0)
+   exitReader.setBackgroundResource(ripple.resourceId);
+  exitReader.setOnClickListener(v->{if(!busy&&!locked&&book!=null)shelf();});
+  bookmarkBar.addView(exitReader,new LinearLayout.LayoutParams(dp(48),-1));
   TextView caption=label("书签",12,muted);
   caption.setOnClickListener(v->marks.toggle());
   marks.noticeHost=surface;
-  bookmarkBar.addView(marks.ribbon,new LinearLayout.LayoutParams(dp(44),-1));
+  bookmarkBar.addView(marks.ribbon,new LinearLayout.LayoutParams(dp(38),-1));
   bookmarkBar.addView(caption,new LinearLayout.LayoutParams(dp(46),-1));
-  page.addView(bookmarkBar,-1,dp(38));
+  page.addView(bookmarkBar,-1,dp(48));
   page.addView(surface,new LinearLayout.LayoutParams(-1,0,1));
   LinearLayout bar=box(true);bar.setPadding(dp(margin),0,dp(6),0);
   chapterLabel=label("",12,muted);chapterLabel.setSingleLine();chapterLabel.setEllipsize(TextUtils.TruncateAt.END);

@@ -29,6 +29,16 @@ public class ReaderUiTest {
         m=controller.get();
     }
     @After public void stop(){if(controller!=null)controller.pause().stop().destroy();}
+    @Test public void disclaimerIsAvailableOffline(){
+        m.homeSettings();
+        find(m.panel.getWindow().getDecorView(),"法律免责声明").performClick();
+        android.app.AlertDialog dialog=org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+        TextView message=dialog.findViewById(android.R.id.message);
+        assertTrue(message.getText().toString().contains("依法不得免除的责任"));
+        assertTrue(message.getText().toString().contains("GPL-3.0-only"));
+        assertFalse(message.getText().toString().contains("**"));
+        dialog.dismiss();assertTrue(m.panel.isShowing());
+    }
     TextView find(View view,String name){
         if(view instanceof TextView&&name.contentEquals(((TextView)view).getText()))return (TextView)view;
         if(view instanceof ViewGroup){
@@ -108,7 +118,7 @@ public class ReaderUiTest {
             assertNotNull(find(panel,"Full · 书源版  "+BuildConfig.VERSION_NAME));
         }else{
             assertNotNull(find(panel,"下载 Full 书源版"));
-            assertTrue(Main.FULL_APK.endsWith("QiduReader-Full-0.4.0-preview08.apk"));
+            assertTrue(Main.FULL_APK.endsWith("QiduReader-Full-0.4.2.apk"));
         }
         assertTrue(((RadioButton)find(panel,"左右翻页")).isChecked());
         panel.measure(View.MeasureSpec.makeMeasureSpec(720,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(1280,View.MeasureSpec.AT_MOST));
@@ -321,6 +331,17 @@ public class ReaderUiTest {
         book("第一章 日出\n山🌄海\n"+"白昼".repeat(900));
         int start=m.book.rows.get(1).start;
         m.navigation.jump(start+2);draw();assertEquals(start+1,m.current());
+    }
+    @Test public void exitBesideBookmarkSavesProgress()throws Exception{
+        book("第一章 山林\n"+"晨雾落在山谷里。".repeat(900));
+        m.render(312);draw();
+        ViewGroup bar=(ViewGroup)m.marks.ribbon.getParent();
+        View arrow=bar.getChildAt(0);
+        assertEquals("退出阅读，返回书架",arrow.getContentDescription());
+        assertTrue(arrow.getRight()<=m.marks.ribbon.getLeft());
+        int before=m.current();
+        assertTrue(arrow.performClick());assertNull(m.book);
+        assertEquals(before,m.prefs.getInt("testpos",-1));
     }
     @Test public void readerMenuExposesMoreSettings()throws Exception{
         Pages p=book("第一章 设置\n正文。");
